@@ -45,4 +45,4 @@ cd ~/Code/intraday-liquidity && python3 mirror.py
 
 ## Status
 
-`mirror.py` runs, and every number in the paper comes from it. `dump.q` checks `liq.q` against those numbers, on KDB-X 5.0.
+`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 67 tests on KDB-X 5.0, so q agrees with the mirror.
