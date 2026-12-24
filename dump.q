@@ -1,0 +1,111 @@
+/ dump.q - the tests. Run: q dump.q   (var.q beside it). Expected values are mirror.py's, unless the test is an identity
+system"l liq.q";
+.t.F:0; .t.N:0;
+.t.run:{[name;f;tol] r:@[{(1b;x[])};f;{(0b;x)}]; e:$[r 0;"f"$r 1;0w]; p:(e<=tol)&not null e;
+  .t.F+:not p; .t.N+:1; -1 (60$name),$[p;"PASS  ";"FAIL  "],$[r 0;string e;"'",r 1];}
+.t.v:{[a;b] max abs ("f"$a)-"f"$b};                                            / largest gap between two vectors
+.t.ms:{"j"$"t"$x};                                                             / a time as milliseconds
+TU:.liq.U ([] d:4#.liq.TD; acct:.liq.AC);                                      / today's usage, in account order
+
+/ ---- the stream
+.t.run["stream: 205,500 rows, 822 today";{abs[205500-count .liq.P]+abs 822-count .liq.TP};0];
+.t.run["stream: in time order within each day";{$[all 0<=1_deltas ("j"$.liq.P`t)+86400000*.liq.P`d;0f;1f]};0];
+.t.run["stream: references unique";{abs (count .liq.P)-count distinct .liq.P`ref};0];
+.t.run["stream: every account ends every day flat";{max abs exec s from select s:sum amt by d,acct from .liq.P};0];
+.t.run["stream: amounts are whole units, none zero";{max (0=.liq.P`amt)|not .liq.P[`amt]=floor .liq.P`amt};0];
+.t.run["stream: 13 timed obligations settled late in the year";{abs 13-count .liq.exc .liq.P};0];
+
+/ ---- the low point
+.t.run["peak: today, four accounts, as the mirror";{.t.v[TU`peak;80596297 120975279 54484578 37913952]};0];
+.t.run["surplus: today, as the mirror";{.t.v[TU`surplus;13349134 3438131 31162764 6674138]};0];
+.t.run["peak: its time of day, as the mirror";{.t.v["j"$TU`at;45547590 60045035 25622355 19392678]};0];
+.t.run["avail: sources less haircuts, plus lines";{.t.v[.liq.avail .liq.SRC;1.84e8 2.16e8 1.2e8 7.7e7]};1e-6];
+
+/ ---- the BCBS 248 tools
+M:.liq.month .liq.U; DY:.liq.day .liq.TP;
+.t.run["A(i): three largest peaks of the month, LYNX";{.t.v[first .liq.ix[M;`top3];119282134 110926177 109480889]};0];
+.t.run["A(i): average peak of the month";{.t.v[.liq.ix[M;`av];73007003.04761904 106062099.28571428 57436284.14285714 33322837.38095238]};1e-6];
+.t.run["A(iii): payments sent today";{.t.v[.liq.ix[DY;`sent];227310732 313042206 169097321 87751283]};0];
+.t.run["A(iii): payments received today";{.t.v[.liq.ix[DY;`recd];195534841 259579516 200260085 93667244]};0];
+.t.run["A(iv): time-specific obligations today";{.t.v[.liq.ix[DY;`timed];45118941 57922694 26007652 11978840]};0];
+.t.run["B(i): sent for correspondent customers today";{.t.v[.liq.ix[DY;`onbehalf];31724075 58530330 32757153 7194709]};0];
+.t.run["B(ii): credit extended to customer banks, LYNX";{c:.liq.cust[.liq.TP;`LYNX]; .t.v[(c ([] cp:`ACME`BOREAL`ESTER`GALEN))`peak;6493398 1600867 7671894 6129178]};0];
+.t.run["C(i): throughput by 10:00, 13:00 and 16:30, LYNX";{.t.v[.liq.thru[.liq.P;`LYNX;10:00:00.000 13:00:00.000 16:30:00.000];0.4733652944907568 0.7124229139322091 0.925287108810129]};1e-12];
+
+.t.run["efficiency: the year's peaks over the year's payments";{.t.v[.liq.ix[`acct xkey .liq.eff .liq.P;`eff];0.30960345 0.31561659 0.37306446 0.37849831]};1e-8];
+
+/ ---- forecast against actual
+.t.run["curve: the average day's low point";{.t.v[0|neg min each .liq.ix[.liq.curve 60;`g];54368244 81314896.45 48098174.233333334 30669620.9]};1e-6];
+.t.run["curve: the average of the low points";{.t.v[.liq.ix[.liq.mpk 60;`mp];70448274.9 100869248.6 53494425.61666667 33942125.85]};1e-6];
+.t.run["curve: averaging first always understates";{$[all (0|neg min each .liq.ix[.liq.curve 60;`g])<=.liq.ix[.liq.mpk 60;`mp];0f;1f]};0];
+.t.run["known: 279 payments came, 281 were expected";{abs[279-count .liq.KA]+abs 281-count .liq.EX};0];
+.t.run["explain: four parts add to the total, every half-hour";{max {r:0!.liq.explain "t"$.liq.B*x; max abs r[`total]-r[`unexpected]+r[`missing]+r[`timing]+r`amount} each 1+til 47};0];
+.t.run["explain: LYNX at 11:00, as the mirror";{r:.liq.explain 11:00:00.000; .t.v[first each .liq.ix[r] each `total`timing`amount`missing`unexpected;-13428724 0 0 982217 -14410941]};0];
+.t.run["explain: timing is zero by the end of the day";{max abs (0!.liq.explain 23:59:59.999)`timing};0];
+
+.t.run["ahead: 09:00, headroom if all is paid and none received";{.t.v[.liq.ix[.liq.ahead 09:00:00.000;`worst];99163154 78740237 77662850 45148884]};1e-6];
+.t.run["ahead: 09:00, overdue";{.t.v[.liq.ix[.liq.ahead 09:00:00.000;`overdue];0 926981 2367924 2042287]};0];
+
+/ ---- early warning
+.t.run["band: 5% at 11:00, as the mirror";{.t.v[.liq.ix[.liq.band .05;`b][;21];-98420730 -121669351 -62084899 -37987322]};0];
+.t.run["band: days a 5% band fires at least once";{.t.v[.liq.ix[.liq.fires .05;`f];0.27710843373493976 0.2931726907630522 0.26104417670682734 0.20481927710843373]};1e-12];
+.t.run["band: days a 1% band fires at least once";{.t.v[.liq.ix[.liq.fires .01;`f];0.08433734939759036 0.07630522088353414 0.060240963855421686 0.040160642570281124]};1e-12];
+
+/ ---- the queue
+Q:.liq.queue[.liq.TP;`LYNX];
+.t.run["queue: no cap is no queue";{r:Q[1b;1e9]; abs[r[`peak]-80596297]+r[`delay]+r`held};0];
+.t.run["queue: cap 40m, passing over";{r:Q[1b;4e7]; .t.v[r`peak`held`left;51121838 62 0]};0];
+.t.run["queue: cap 40m, passing over, minutes of delay";{abs 62.133644176851156-Q[1b;4e7]`delay};1e-9];
+.t.run["queue: cap 40m, first in first out";{r:Q[0b;4e7]; .t.v[r`peak`held`left;49792234 73 0]};0];
+.t.run["queue: cap 40m, first in first out, minutes";{abs 63.76658200752835-Q[0b;4e7]`delay};1e-9];
+.t.run["queue: the floor is the timed obligations' own low point";{f:exec 0|neg min sums amt from .liq.TP where acct=`LYNX,typ in `cls`marg;
+  abs[33887926-Q[1b;1e6]`peak]+0f|f-Q[1b;1e6]`peak};0];
+G:.liq.lock[5 5 5 5f;0 1 2 3 0 2;1 2 3 0 2 1;30 28 31 29 10 6f];
+.t.run["gridlock: 118 settles on balances of 20";{abs 118-sum 30 28 31 29 10 6f*G 0};0];
+.t.run["gridlock: no bank ends short";{$[all 0<=G 1;.t.v[G 1;4 7 2 7];1f]};0];
+
+/ ---- stress and the buffer
+S:.liq.SC!.liq.buf each .liq.SC;
+{[n;v] .t.run["buffer: ",(string n),", as the mirror";{[n;v;x] .t.v[.liq.ix[S n;`buf];v]}[n;v];0]}'[.liq.SC;
+  (169603783 196524035 107936310 68126395;177317801 205350114 113858745 71547671;195000298 224587916 116471552 75754410;
+   171260689 206771391 110159049 70488189;186676393 228548273 107936310 68126395)];
+.t.run["room: own stress leaves only LYNX covered";{.t.v[.liq.ix[S`own;`room];6682199 -9350114 -33858745 -19547671]};1e-6];
+.t.run["room: a late ACME breaks both direct accounts";{.t.v[.liq.ix[S`cpty;`room];-11000298 -8587916 3528448 1245590]};1e-6];
+.t.run["stress: a delay never lowers a peak";{$[all raze {[n] ((0!.liq.use (.liq.stress n) 0)`peak)>=(0!.liq.U)`peak} each `own`cpty`cust;0f;1f]};0];
+
+/ ---- Path: the order of payments
+H:.liq.shuf[1000;`LYNX];
+.t.run["shuffle: median and 95th percentile, as the mirror";{.t.v[(asc H) 499 949;39704654 58159587]};0];
+.t.run["shuffle: today's peak beats 999 of 1,000 orderings";{abs 999-sum H<first TU`peak};0];
+
+/ ---- the crash
+C:(.liq.use .liq.crash[]) ([] d:enlist .liq.TD; acct:enlist `FEDW);
+.t.run["crash: the call is 121,755,703";{abs 121755703-.liq.CLIENT+.liq.HOUSE};0];
+.t.run["crash: FEDW peaks at 222,414,148, over its 216m";{abs 222414148-first C`peak};0];
+.t.run["crash: at 14:53:15.200, before the clients pay";{abs 53595200-"j"$first C`at};0];
+
+.t.run["plan: a 70% trigger starts at 10:00, room 15,157,538";{r:.liq.plan[.liq.crash[];`FEDW;.7;.liq.AN]; .t.v["f"$("j"$r`trigger),r`before`after;36000000 -6414148 15157538]};1e-6];
+.t.run["plan: an 80% trigger leaves 157,538";{r:.liq.plan[.liq.crash[];`FEDW;.8;.liq.AN]; .t.v["f"$("j"$r`trigger),r`before`after;37954241 -6414148 157538]};1e-6];
+
+/ ---- funding
+F:.liq.alloc[3e8;1e6];
+.t.run["funding: 300m, as the mirror";{.t.v[F;4.2e7 1.09e8 8.8e7 6.1e7]};0];
+.t.run["funding: its cost a day, and that of an even split";{.t.v[(.liq.cost F;.liq.cost 4#7.5e7);12619.600112892856 13640.682459841271]};1e-6];
+.t.run["funding: with no budget, each account stops at CO%LN";{h:avg each .liq.X>.liq.alloc[1e9;1e6]; max 0|h-.liq.CO%.liq.LN};0];
+
+/ ---- the second line
+BT:.liq.bt[.95;125];
+.t.run["backtest: 95% buffer, days over it in the later 125";{.t.v[.liq.ix[BT;`hits];6 8 9 6]};0];
+.t.run["backtest: Kupiec, as the mirror";{.t.v[.liq.ix[BT;`lr];0.010662012590280767 0.47567834752768334 1.1277576250368284 0.010662012590280767]};1e-9];
+.t.run["concentration: ACME is the largest payer everywhere";{$[all `ACME={first exec cp from .liq.conc[.liq.P;x]} each .liq.AC;0f;1f]};0];
+
+/ ---- live
+A:.liq.arr[]; .liq.reset[]; .liq.on each A;
+.t.run["live: 818 messages, 17 of them late, 16 re-sorted";{abs[818-count A]+abs 16-.liq.re};0];
+.t.run["live: low points = the batch";{.t.v[neg .liq.low .liq.AC;TU`peak]};0];
+.t.run["live: balances = the day's net";{.t.v[.liq.bal .liq.AC;.liq.ix[select s:sum amt by acct from .liq.TP where typ<>`fund;`s]]};0];
+.t.run["replay: -11! rebuilds the state";{Z:.liq.state[]; f:.liq.wlog[`:liq.log;A]; .liq.reset[]; -11!f; $[Z~.liq.state[];0f;1f]};0];
+.t.run["recovery: replay 400, then go live";{Z:.liq.state[]; .liq.reset[]; -11!(400;`:liq.log); .liq.on each 400_A; $[Z~.liq.state[];0f;1f]};0];
+@[hdel;`:liq.log;::];
+-1 $[.t.F;string[.t.F]," of ",string[.t.N]," FAILED";"all ",string[.t.N]," passed"];
+exit .t.F

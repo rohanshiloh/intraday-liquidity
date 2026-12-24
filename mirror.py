@@ -1,0 +1,230 @@
+"""liq.q in NumPy, step for step: every figure in the paper. Needs no q.
+The draws are the VaR paper's (Park-Miller, Box-Muller). Amounts are whole units of currency, so every sum is exact.
+All flows, balances and limits are synthetic. Run: python3 mirror.py   (writes res.json)"""
+import numpy as np, json, math
+
+# ======================= lab data: the VaR paper's generator and its quantile =======================
+def u(s, n):
+    o = np.empty(n); x = s
+    for i in range(n): x = 16807*x % 2147483647; o[i] = x
+    return o/2147483647
+def z(s, n): v = u(s, 2*n); return np.sqrt(-2*np.log(v[:n]))*np.cos(2*math.acos(-1)*v[n:])
+def m(a, n): return math.ceil(-1e-9 + n*(1 - a))
+def var(a, x): return -np.sort(x)[m(a, len(x)) - 1]
+def rnd(x): return np.floor(.5 + x)
+
+# ======================= accounts, sources, counterparties =======================
+H = 3600000                                                                  # an hour, in milliseconds; times are Toronto's
+AC = ['LYNX', 'FEDW', 'EURN', 'GBPN']; NA = 4                                # CAD and USD direct; EUR and GBP through nostros
+OP = np.array([7*H, 8*H, 5*H//2, H]); CL = np.array([18*H, 37*H//2, 12*H, 13*H])
+MED = np.array([1.2e6, 1.5e6, 8e5, 5e5])                                     # median payment
+SRC = dict(res=np.array([7e7, 6e7, 2e7, 1.2e7]), coll=np.array([1.2e8, 1e8, 0, 0]), hc=np.array([.05, .04, 0, 0]),
+           com=np.array([0, 4e7, 6e7, 4e7]), unc=np.array([0, 2e7, 4e7, 2.5e7]))
+CP = ['ACME', 'BOREAL', 'CORVO', 'DELTA', 'ESTER', 'FJORD', 'GALEN', 'HALDE', 'IONIC', 'JUNO', 'KESTREL', 'LUMEN', 'CLS', 'CCP', 'TSY']
+TY = ['cust', 'corr', 'fin', 'repo', 'cls', 'marg', 'fund']; TI = {k: i for i, k in enumerate(TY)}
+D = 250; N = 200; TD = D - 1                                                 # days, payments per account per day, today
+# the timed obligations: account, type, counterparty, deadline (hours), amount; then what CLS pays out
+TM = [(0,4,12,2,-15e6),(0,4,12,3,-10e6),(0,4,12,4,-5e6),(1,4,12,2,-20e6),(1,4,12,3,-15e6),(1,4,12,4,-10e6),
+      (2,4,12,2,-10e6),(2,4,12,3,-8e6),(2,4,12,4,-6e6),(3,4,12,2,-6e6),(3,4,12,3,-4e6),(3,4,12,4,-3e6),
+      (0,5,13,10.5,-8e6),(1,5,13,9,-15e6),(0,4,12,6,30e6),(1,4,12,6,45e6),(2,4,12,6,24e6),(3,4,12,6,13e6)]
+C = ['d', 't', 'a', 'cp', 'ty', 'amt', 'dl', 'ref']
+
+# ======================= the payment stream =======================
+def srt(p): i = np.lexsort((p['ref'], p['t'], p['d'])); return {c: p[c][i] for c in p}
+def take(p, i): return {c: p[c][i] for c in p}
+def cat(*ps): return {c: np.concatenate([p[c] for p in ps]) for c in C}
+def funded(p):
+    """Treasury squares each account a quarter-hour after its close: every day ends flat."""
+    p = take(p, p['ty'] != 6); n = np.zeros((D, NA)); np.add.at(n, (p['d'], p['a']), p['amt'])
+    d, a = [x.ravel() for x in np.indices((D, NA))]; k = D*NA
+    return srt(cat(p, dict(d=d, t=CL[a] + 900000, a=a, cp=np.full(k, 14), ty=np.full(k, 6), amt=-n[d, a],
+                           dl=np.full(k, -1), ref=10**6 + np.arange(k))))
+def gen():
+    M = D*NA*N; i = np.arange(M); U = u(29, 4*M).reshape(4, M); Z = z(31, M)
+    d = i//(NA*N); a = (i//N) % NA; out = U[0] < .5; v = np.where(out, U[1], 1 - U[1])
+    w = .5*(v + v*v); w = np.where(out, w, 1 - w)                            # outflows lean early, inflows late
+    X = dict(d=d, t=OP[a] + np.floor(w*(CL[a] - OP[a])).astype(int), a=a, cp=np.floor(12*(U[3]*U[3])).astype(int),
+             ty=(U[2] >= .45).astype(int) + (U[2] >= .65) + (U[2] >= .9), amt=np.where(out, -1, 1)*rnd(MED[a]*np.exp(Z)),
+             dl=np.full(M, -1), ref=i)
+    T = np.array(TM); K = len(TM); n = D*K; j = np.arange(n) % K; V = u(37, 2*n).reshape(2, n); dl = (T[j, 3]*H).astype(int)
+    late = V[1] < .004
+    Y = dict(d=np.arange(n)//K, t=np.where(late, dl + np.floor(1800000*V[0]).astype(int), dl - np.floor(H*V[0]).astype(int)),
+             a=T[j, 0].astype(int), cp=T[j, 2].astype(int), ty=T[j, 1].astype(int), amt=rnd(T[j, 4]*np.exp(.25*z(41, n))),
+             dl=np.where(T[j, 4] < 0, dl, -1), ref=M + np.arange(n))
+    return funded(cat(X, Y))
+P = gen(); TP = take(P, P['d'] == TD)
+
+# ======================= the running balance and its low point =======================
+def usage(p):
+    pk, sp, at = np.zeros((D, NA)), np.zeros((D, NA)), np.zeros((D, NA), int)
+    o = np.lexsort((np.arange(len(p['d'])), p['a'], p['d'])); q = take(p, o); g = q['d']*NA + q['a']
+    for k in np.unique(g):
+        s0, s1 = np.searchsorted(g, k), np.searchsorted(g, k, 'right'); s = np.cumsum(q['amt'][s0:s1]); i = s.argmin()
+        pk[k//NA, k % NA] = max(0, -s[i]); sp[k//NA, k % NA] = max(0, s.max()); at[k//NA, k % NA] = q['t'][s0 + i]
+    return pk, sp, at
+PK, SP, AT = usage(P)
+def avail(s): return s['res'] + s['coll']*(1 - s['hc']) + s['com'] + s['unc']
+
+# ======================= the BCBS 248 tools =======================
+def tools():
+    s = P['amt'] < 0; f = P['ty'] != 6; r = {}
+    r['top3'] = [np.sort(PK[-21:, a])[::-1][:3].tolist() for a in range(NA)]; r['avg'] = PK[-21:].mean(0).tolist()
+    r['avail'] = avail(SRC).tolist()
+    by = lambda k: [float(np.abs(TP['amt'][k(TP) & (TP['a'] == a)]).sum()) for a in range(NA)]
+    r['sent'] = by(lambda p: (p['amt'] < 0) & (p['ty'] != 6)); r['recd'] = by(lambda p: (p['amt'] > 0) & (p['ty'] != 6))
+    r['timed'] = by(lambda p: p['dl'] >= 0); r['corr'] = by(lambda p: (p['amt'] < 0) & (p['ty'] == 1))
+    r['late'] = int(((P['dl'] >= 0) & (P['t'] > P['dl'])).sum())
+    k = s & f & (P['a'] == 0); d, t, w = P['d'][k], P['t'][k], -P['amt'][k]; tot = np.bincount(d, w)
+    r['thru'] = [float((np.bincount(d, w*(t <= c), minlength=D)/tot).mean()) for c in (10*H, 13*H, 33*H//2)]
+    w = np.zeros((D, NA)); np.add.at(w, (P['d'][s & f], P['a'][s & f]), -P['amt'][s & f]); r['eff'] = (PK.sum(0)/w.sum(0)).tolist()
+    # credit extended to each correspondent customer today on LYNX: the low point of its own running balance with us
+    c = {}
+    for j in range(12):
+        x = TP['amt'][(TP['a'] == 0) & (TP['ty'] == 1) & (TP['cp'] == j)]
+        if len(x): c[CP[j]] = float(max(0, -np.cumsum(x).min()))
+    r['cust'] = c; return r
+
+# ======================= forecast against actual =======================
+B = 1800000; NB = 48
+def grid(p):
+    g = np.zeros((D, NA, NB)); np.add.at(g, (p['d'], p['a'], p['t']//B), p['amt']); return np.cumsum(g, 2)
+G = grid(P)
+def curve(w=60): return G[TD - w:TD].mean(0)                                 # the average day so far, by half-hour
+def expected():
+    k = take(TP, np.isin(TP['ty'], [2, 3, 4, 5])); n = len(k['t']); U = u(43, 2*n).reshape(2, n); q, h = U
+    t = np.where(q < .2, np.maximum(0, k['t'] + np.floor((h - .5)*4*H).astype(int)), k['t'])
+    e = np.where((q >= .2) & (q < .3), rnd(k['amt']*(1 + .2*(h - .5))), k['amt'])
+    r = np.where((q >= .33) & (q < .36))[0]; keep = ~((q >= .3) & (q < .33))
+    E = dict(ref=np.concatenate([k['ref'][keep], 2*10**6 + k['ref'][r]]), a=np.concatenate([k['a'][keep], k['a'][r]]),
+             te=np.concatenate([t[keep], t[r]]), ea=np.concatenate([e[keep], k['amt'][r]]))
+    return k, E
+KA, EX = expected()
+def explain(c):
+    """Actual minus expected at time c, by account: timing + amount + missing + unexpected, exactly."""
+    e = {r: (a, t, x) for r, a, t, x in zip(EX['ref'], EX['a'], EX['te'], EX['ea'])}; o = np.zeros((5, NA)); seen = set()
+    for r, a, t, x in zip(KA['ref'], KA['a'], KA['t'], KA['amt']):
+        if r in e:
+            _, te, ea = e[r]; seen.add(r); o[1, a] += ea*(int(t <= c) - int(te <= c)); o[2, a] += (x - ea)*(t <= c)
+        else: o[4, a] += x*(t <= c)
+        o[0, a] += x*(t <= c)
+    for r, (a, te, ea) in e.items():
+        if r not in seen: o[3, a] -= ea*(te <= c)
+        o[0, a] -= ea*(te <= c)
+    return o                                                                 # total, timing, amount, missing, unexpected
+
+def ahead(c):
+    """Per account at c: headroom, expected items unsettled out and in, overdue, and headroom if all is paid and none received."""
+    k = TP['t'] <= c; h = avail(SRC) + np.bincount(TP['a'][k], TP['amt'][k], NA); u = ~np.isin(EX['ref'], KA['ref'][KA['t'] <= c])
+    a, x, t = EX['a'][u], EX['ea'][u], EX['te'][u]; f = lambda w: np.bincount(a, w, NA)
+    return np.array([h, f(-x*(x < 0)), f(x*(x > 0)), f(np.abs(x)*(t <= c)), h - f(-x*(x < 0))])
+
+# ======================= early warning: a band for every half-hour =======================
+def band(a): h = np.sort(G[:TD], 0); return h[m(1 - a, TD) - 1]             # nearest rank, day before day
+def fires(a): b = band(a); return (G[:TD] < b).any(2).mean(0)                # days with at least one breach
+
+# ======================= the queue: release now, or wait =======================
+def queue(cap, skip, p=None, acct=0, rel=False):
+    p = TP if p is None else p; p = take(p, (p['a'] == acct) & (p['ty'] != 6)); w, t = p['amt'], p['t']
+    b = l = 0.; k = []; r = t.copy()
+    for i in range(len(w)):
+        if w[i] > 0 or p['dl'][i] >= 0: b += w[i]; l = min(l, b)
+        else: k.append(i)
+        q = []; stop = False
+        for j in k:
+            if not stop and b + w[j] >= -cap: b += w[j]; r[j] = t[i]
+            else: q.append(j); stop = stop or not skip
+        k = q; l = min(l, b)
+    r[k] = CL[acct]; b += w[k].sum(); l = min(l, b); s = (w < 0) & (p['dl'] < 0)
+    if rel: return w, r
+    return -l, float((-w[s]*(r[s] - t[s])).sum()/-w[s].sum()/60000), int((r[s] > t[s]).sum()), len(k)
+def gridlock(bal, f, t, w):
+    """The largest first-in-first-out set that can settle at once: drop the last payment of any bank left short."""
+    a = np.ones(len(w), bool)
+    while True:
+        n = bal - np.bincount(f, w*a, len(bal)) + np.bincount(t, w*a, len(bal)); s = np.where(n < 0)[0]
+        if not len(s): return a, n
+        for j in s: a[np.where(a & (f == j))[0][-1]] = False
+GL = (np.array([5., 5, 5, 5]), np.array([0, 1, 2, 3, 0, 2]), np.array([1, 2, 3, 0, 2, 1]), np.array([30., 28, 31, 29, 10, 6]))
+
+# ======================= stress, and the buffer =======================
+SC = ['base', 'own', 'cpty', 'cust', 'mkt']
+def stress(n):
+    p = {c: P[c].copy() for c in P}; s = {c: SRC[c].copy() for c in SRC}; c = CL[p['a']]; i = p['amt'] > 0
+    if n == 'own': k = i & np.isin(p['ty'], [2, 3]); p['t'] = np.where(k, np.minimum(c, p['t'] + 2*H), p['t']); s['unc'] *= 0
+    if n == 'cpty': k = i & (p['cp'] == 0); p['t'] = np.where(k, c, p['t'])
+    if n == 'cust': k = i & (p['ty'] == 1); p['t'] = np.where(k, np.minimum(c, p['t'] + 3*H), p['t'])
+    if n == 'mkt': p['amt'] = p['amt']*np.where(p['ty'] == 5, 3, 1); s['hc'] = s['hc'] + .15*(s['coll'] > 0)
+    return funded(p), s
+def buffers():
+    o = {}
+    for n in SC:
+        p, s = stress(n); pk = usage(p)[0]; b = np.array([var(.99, -pk[:, a]) for a in range(NA)])
+        o[n] = dict(buf=b.tolist(), med=np.sort(pk, 0)[124].tolist(), today=pk[TD].tolist(), av=avail(s).tolist(), room=(avail(s) - b).tolist())
+    return o
+
+# ======================= funding: which account gets the next million =======================
+FX = np.array([1, 1.4, 1.6, 1.85]); CO = np.array([20., 35, 60, 50]); LN = np.array([150., 200, 300, 250])   # assumptions
+X = FX[:, None]*PK.T                                                         # a year of peaks per account, in CAD
+def cost(F): return float((CO*F + LN*np.maximum(0, X - F[:, None]).mean(1)).sum()/(1e4*252))
+def alloc(b, st=1e6):
+    F = np.zeros(NA)
+    for _ in range(round(b/st)):
+        g = LN*(X > F[:, None]).mean(1) - CO
+        if g.max() > 0: F[g.argmax()] += st
+    return F
+
+# ======================= Path: the same payments, dealt in another order =======================
+def shuffle(R=1000, acct=0):
+    p = take(TP, (TP['a'] == acct) & (TP['ty'] != 6)); i = np.where(p['ty'] < 4)[0]; n = len(i)
+    U = u(47, R*n).reshape(R, n); w = np.repeat(p['amt'][None], R, 0); w[:, i] = p['amt'][i][np.argsort(U, 1, kind='stable')]
+    return np.maximum(0, -np.cumsum(w, 1).min(1))
+
+# ======================= Day, Life, Order: the crash becomes a margin call =======================
+CLIENT = 991760 + 944265 + 121719739 - (282434 + 2060433 + 424182); HOUSE = 866988     # the Order and Day papers' crash P&L
+def crash(paid=10*H, back=15*H):
+    e = dict(d=np.full(2, TD), t=np.array([paid, back]), a=np.ones(2, int), cp=np.array([13, 5]), ty=np.full(2, 5),
+             amt=np.array([-(CLIENT + HOUSE), CLIENT], float), dl=np.array([paid, -1]), ref=np.array([3*10**6, 3*10**6 + 1]))
+    return funded(cat(P, e))
+
+AN = dict(amt=np.array([1.5e7, 2.5e7]), lag=np.array([60, 120]))               # spare collateral; an FX swap. minutes to arrive
+def plan(p, a, tr, ac=AN):
+    x = take(p, (p['d'] == TD) & (p['a'] == a) & (p['ty'] != 6)); b = np.cumsum(x['amt']); l = avail(SRC)[a]; k = np.where(b < -tr*l)[0]
+    if not len(k): return None, float(l + b.min()), float(l + b.min())
+    t0 = x['t'][k[0]]; c = l + (ac['amt'][:, None]*(x['t'][None] >= t0 + 60000*ac['lag'][:, None])).sum(0)
+    return int(t0), float(l + b.min()), float((c + b).min())
+
+# ======================= the second line: does the buffer hold on days it has not seen =======================
+def xlogy(x, y): return 0. if x == 0 else x*math.log(y)
+def kupiec(p, x, n): q = x/n; return 2*(xlogy(n - x, 1 - q) + xlogy(x, q) - xlogy(n - x, 1 - p) - xlogy(x, p))
+def bt(a, n):
+    b = np.array([var(a, -PK[:n, k]) for k in range(NA)]); o = (PK[n:] > b).sum(0)
+    return b.tolist(), o.tolist(), [kupiec(1 - a, int(x), D - n) for x in o]
+def conc(a):
+    k = (P['a'] == a) & (P['amt'] > 0) & (P['ty'] != 6); w = np.bincount(P['cp'][k], P['amt'][k], 15); return (w/w.sum()).tolist()
+
+# ======================= live: one message at a time, some of them late =======================
+def arrivals():
+    k = TP['ty'] != 6; p = take(TP, k); late = u(53, k.sum()) < .02; return take(p, np.argsort(p['t'] + 600000*late, kind='stable')), int(late.sum())
+def live():
+    A, nl = arrivals(); bal, low, lt = np.zeros(NA), np.zeros(NA), np.full(NA, -1); naive = np.zeros(NA); re = 0; seen = [[] for _ in range(NA)]
+    for i in range(len(A['t'])):
+        a, t, x = A['a'][i], A['t'][i], A['amt'][i]; seen[a].append((t, A['ref'][i], x)); bal[a] += x; naive[a] = min(naive[a], bal[a])
+        if t > lt[a]: low[a] = min(low[a], bal[a]); lt[a] = t
+        else: re += 1; low[a] = min(0, np.cumsum([y[2] for y in sorted(seen[a])]).min())
+    return dict(peak=(-low).tolist(), naive=(-naive).tolist(), late=nl, recomputed=re, n=len(A['t']))
+
+if __name__ == '__main__':
+    R = dict(n=len(P['t']), today=len(TP['t']), peak=PK[TD].tolist(), surplus=SP[TD].tolist(), at=AT[TD].tolist(), tools=tools())
+    c = curve(); R['curve'] = dict(trough=np.maximum(0, -c.min(1)).tolist(), meanpeak=np.maximum(0, -G[TD-60:TD].min(2)).mean(0).tolist())
+    R['known'] = dict(actual=len(KA['t']), expected=len(EX['ref'])); R['explain'] = {str(h): explain(h*H).tolist() for h in (4, 11, 14, 24)}
+    R['band'] = dict(b11=band(.05)[:, 21].tolist(), fires5=fires(.05).tolist(), fires1=fires(.01).tolist(), today=(G[TD] < band(.05)).sum(1).tolist())
+    R['queue'] = {f'{int(x/1e6)}': dict(bypass=queue(x, True), fifo=queue(x, False)) for x in (1e6, 1e7, 2e7, 3e7, 4e7, 5e7, 6e7, 8e7, 1e9)}
+    a, n = gridlock(*GL); R['gridlock'] = dict(settled=a.tolist(), value=float(GL[3][a].sum()), net=n.tolist())
+    R['stress'] = buffers(); s = shuffle(); R['shuffle'] = dict(p50=float(np.sort(s)[499]), p95=float(np.sort(s)[949]), below=float((s < PK[TD, 0]).mean()))
+    y = crash(); R['plan'] = {str(t): plan(y, 1, t) for t in (.5, .6, .7, .8, .9)}; R['bt'] = {str(c): bt(c, 125) for c in (.95, .99)}; R['conc'] = [conc(a) for a in range(NA)]
+    R['ahead'] = ahead(9*H).tolist()
+    A = alloc(3e8); U0 = alloc(1e9); w = X.mean(1); R['fund'] = dict(best=A.tolist(), cost=cost(A), free=U0.tolist(), freecost=cost(U0), mean=w.tolist(),
+        even=cost(np.full(NA, 7.5e7)), prorata=(3e8*w/w.sum()).tolist(), pcost=cost(3e8*w/w.sum()), none=cost(np.zeros(NA)), hit=(X > U0[:, None]).mean(1).tolist(), hitb=(X > A[:, None]).mean(1).tolist())
+    x = usage(crash()); R['crash'] = dict(call=CLIENT + HOUSE, before=float(PK[TD, 1]), after=float(x[0][TD, 1]), at=int(x[2][TD, 1]), avail=float(avail(SRC)[1]))
+    R['live'] = live(); json.dump(R, open('res.json', 'w'), indent=1)
+    np.set_printoptions(suppress=True); print(json.dumps(R))
