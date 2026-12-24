@@ -66,7 +66,7 @@ system"l var.q";
 .liq.expect:{[] k:select from .liq.TP where typ in `fin`repo`cls`marg; n:count k; U:n cut .var.u[43;2*n]; q:U 0; h:U 1;
   te:?[q<.2;"t"$0|("j"$k`t)+floor 4*.liq.H*h-.5;k`t]; ea:?[(q>=.2)&q<.3;"f"$floor .5+k[`amt]*1+.2*h-.5;k`amt];
   E:([] ref:k`ref; acct:k`acct; te:te; ea:ea);
-  (k;(E where not (q>=.3)&q<.33),update ref:ref+2000000 from E where (q>=.33)&q<.36)}
+  (k;(E where not (q>=.3)&q<.33),update ref:ref+2000000 from (E where (q>=.33)&q<.36))}
 .liq.KE:.liq.expect[]; .liq.KA:.liq.KE 0; .liq.EX:.liq.KE 1;                   / known payments: actual, expected
 / actual minus expected at time c: timing + amount + missing + unexpected, exactly, at every c
 .liq.explain:{[c] x:.liq.KA lj `ref xkey select ref,te,ea from .liq.EX;
