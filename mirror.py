@@ -146,6 +146,10 @@ def gridlock(bal, f, t, w):
         for j in s: a[np.where(a & (f == j))[0][-1]] = False
 GL = (np.array([5., 5, 5, 5]), np.array([0, 1, 2, 3, 0, 2]), np.array([1, 2, 3, 0, 2, 1]), np.array([30., 28, 31, 29, 10, 6]))
 
+def coll(c, w): return np.array([[c, 2*c], [w, c + w]])                       # cost to me: rows my choice, columns theirs
+def fee(f, w): return np.array([[0, f], [w, w]])
+def nash(g): return [n for i, n in enumerate(['morning', 'afternoon']) if g[i, i] == g[:, i].min()]
+
 # ======================= stress, and the buffer =======================
 SC = ['base', 'own', 'cpty', 'cust', 'mkt']
 def stress(n):

@@ -64,6 +64,9 @@ G:.liq.lock[5 5 5 5f;0 1 2 3 0 2;1 2 3 0 2 1;30 28 31 29 10 6f];
 .t.run["gridlock: 118 settles on balances of 20";{abs 118-sum 30 28 31 29 10 6f*G 0};0];
 .t.run["gridlock: no bank ends short";{$[all 0<=G 1;.t.v[G 1;4 7 2 7];1f]};0];
 
+.t.run["game: on collateral, both wait, and both pay 3 not 2";{g:.liq.coll[2;1]; $[.liq.nash[g]~enlist`afternoon;abs[3-g[1;1]]+abs 2-g[0;0];1f]};0];
+.t.run["game: on a fee, both early and both late are stable";{$[.liq.nash[.liq.fee[2;1]]~`morning`afternoon;0f;1f]};0];
+
 / ---- stress and the buffer
 S:.liq.SC!.liq.buf each .liq.SC;
 {[n;v] .t.run["buffer: ",(string n),", as the mirror";{[n;v;x] .t.v[.liq.ix[S n;`buf];v]}[n;v];0]}'[.liq.SC;

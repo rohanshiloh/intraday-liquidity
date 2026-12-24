@@ -12,7 +12,7 @@ A bank can end the day square and still have run out of money at noon. Intraday 
 - the BCBS 248 monitoring tools, as used in OSFI's LAR chapter 7
 - forecast against actual, split exactly into timing, amount, missing and unexpected; what is still unsettled or overdue
 - early-warning bands by time of day, and how often they really fire
-- a payment queue that trades delay against peak usage, and a gridlock routine
+- a payment queue that trades delay against peak usage, a gridlock routine, and the game that makes every bank wait
 - four stress scenarios, and a buffer sized by the VaR paper's own quantile
 - how much cash each account should hold, given what cash and credit lines cost
 - the crash of Parts I to III, arriving as a margin call; a contingency plan timed against it
@@ -27,7 +27,7 @@ All flows, balances, prices and limits are synthetic.
 |---|---|
 | `index.html` | The paper |
 | `liq.q` | The engine |
-| `dump.q` | 65 tests, PASS or FAIL |
+| `dump.q` | 67 tests, PASS or FAIL |
 | `mirror.py` | `liq.q` in NumPy, step for step: every number in the paper. Writes `res.json` |
 
 ## Run

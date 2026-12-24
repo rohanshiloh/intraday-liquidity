@@ -107,6 +107,11 @@ system"l var.q";
 .liq.lock:{[bal;f;t;w] n:{[bal;f;t;w;a] @[@[bal;f;-;w*a];t;+;w*a]}[bal;f;t;w];
   a:{[n;f;a] s:where 0>n a; $[count s;@[a;{[f;a;j] last where a&f=j}[f;a] each s;:;0b];a]}[n;f]/[(count w)#1b]; (a;n a)}
 
+/ the timing game: two banks owe each other one payment, each sent in the morning or the afternoon. Cost to me: my choice x theirs
+.liq.coll:{[c;w] (c,2*c;w,c+w)}                                                / collateral costs c for each half-day it is tied up; waiting costs w
+.liq.fee:{[f;w] (0,f;w,w)}                                                     / a fee f on an overdraft at midday; waiting costs w
+.liq.nash:{[g] b:g=\:min g; `morning`afternoon where (b 0;b 1)@'0 1}           / symmetric equilibria: my best answer to a choice is that choice
+
 / ======================= stress, and the buffer =======================
 .liq.SC:`base`own`cpty`cust`mkt;                                               / the four BCBS 248 scenarios, after the base
 .liq.hold:{[p;k;h] c:"t"$.liq.CL .liq.AC?p`acct; update t:?[k;c&t+h;t] from p}   / rows k arrive h ms later, or at the close
