@@ -1,5 +1,5 @@
 / feed.q - plays a day of payments into the tickerplant, in arrival order, late messages included.
-/ usage: q feed.q :5030 [-day base|crash] [-speed 600]      speed 600 plays the day in under two minutes
+/ usage: q feed.q :5060 [-day base|crash] [-speed 600]      speed 600 plays the day in under two minutes
 system"l desk.q";
 o:.Q.opt .z.x; .f.m:$[`day in key o;`$first o`day;`base]; .f.sp:$[`speed in key o;"J"$first o`speed;600];
 if[not .f.m in`base`crash; -2 "feed: -day is base or crash"; exit 1];

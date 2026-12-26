@@ -1,5 +1,5 @@
 / dump.q - the tests. Run: q dump.q   (var.q beside it; desk.q loads liq.q). Expected values are mirror.py's, unless the test is an identity
-system"l desk.q";
+system"l desk.q"; system"l met.q";
 .t.F:0; .t.N:0;
 .t.run:{[name;f;tol] r:@[{(1b;x[])};f;{(0b;x)}]; e:$[r 0;"f"$r 1;0w]; p:(e<=tol)&not null e;
   .t.F+:not p; .t.N+:1; -1 (60$name),$[p;"PASS  ";"FAIL  "],$[r 0;string e;"'",r 1];}
@@ -123,5 +123,11 @@ DB:.dk.run`base; NB:count .dk.due[]; CB:.dk.cap[`LYNX;40000000]; DC:.dk.run`cras
 .t.run["desk: the trigger fires on the call, at 162,777,227";{.t.v[first AC`bal;-162777227]};0];
 .t.run["desk: stop at message 500, replay, carry on, same end";{D:.dk.day`crash; .dk.reset[]; .dk.on each 500#D; .dk.reset[]; .dk.on each 500#D; .dk.on each 500_D;
   $[DC~(.liq.bal;.liq.low;.dk.A);0f;1f]};0];
+
+/ ---- the /metrics page, after the crash day
+PG:"\n" vs .mt.page[];
+.t.run["metrics: FEDW's balance goes out in full, not as 7 digits";{$[any PG~\:"liq_balance{acct=\"FEDW\",ccy=\"USD\"} -54329678";0f;1f]};0];
+.t.run["metrics: the counters agree with the desk";{$[all (("liq_alerts_total{acct=\"FEDW\",kind=\"band1\"} 10";"liq_payments_total 820";"liq_overdue 8")) in PG;0f;1f]};0];
+.t.run["metrics: every line is a comment or a name and a number";{x:-1_PG; sum not (x like "# *")|not null "F"$last each " " vs' x};0];
 -1 $[.t.F;string[.t.F]," of ",string[.t.N]," FAILED";"all ",string[.t.N]," passed"];
 exit .t.F

@@ -7,31 +7,31 @@
 name: intraday-liquidity
 windows:
   - tabs:
-      - title: TP 5030
+      - title: TP 5060
         color: blue
         layout:
           cwd: ~/Code/intraday-liquidity
           commands:
-            - exec: printf "\033]0;TP 5030\007"; q tick.q sym ./log -p 5030
-      - title: RDB 5031
+            - exec: printf "\033]0;TP 5060\007"; q tick.q sym ./log -p 5060
+      - title: RDB 5061
         color: green
         layout:
           cwd: ~/Code/intraday-liquidity
           commands:
-            - exec: printf "\033]0;RDB 5031\007"; sleep 1 && q tick/r.q :5030 -p 5031
-      - title: RTE 5032
+            - exec: printf "\033]0;RDB 5061\007"; sleep 1 && q tick/r.q :5060 -p 5061
+      - title: RTE 5062
         color: magenta
         layout:
           cwd: ~/Code/intraday-liquidity
           commands:
-            - exec: printf "\033]0;RTE 5032\007"; sleep 1 && q rte.q :5030 -p 5032
+            - exec: printf "\033]0;RTE 5062\007"; sleep 1 && q rte.q :5060 -p 5062
       - title: FEED
         color: blue
         layout:
           cwd: ~/Code/intraday-liquidity
           commands:
             # -day base is the quiet day; -speed 600 plays a day in under two minutes
-            - exec: printf "\033]0;FEED\007"; sleep 6 && q feed.q :5030 -day crash -speed 600
+            - exec: printf "\033]0;FEED\007"; sleep 6 && q feed.q :5060 -day crash -speed 600
       - title: CTRL
         color: yellow
         layout:

@@ -28,11 +28,13 @@ All flows, balances, prices and limits are synthetic.
 | `index.html` | The paper |
 | `liq.q` | The engine |
 | `desk.q` | What the desk is told: usage, bands, alerts, recovery. Run by the live engine and by the tests |
-| `dump.q` | 76 tests, PASS or FAIL |
+| `dump.q` | 79 tests, PASS or FAIL |
+| `dashboard.jpg` | The crash day on Grafana |
 | `mirror.py` | `liq.q` in NumPy, step for step: every number in the paper. Writes `res.json` |
 | `sym.q` | The tickerplant's schema: `pay`, `liq`, `alert` |
 | `feed.q` | Plays the quiet day or the crash day into the tickerplant, late messages included |
 | `rte.q` | The engine, live: balances, low points and alerts; replays the log on restart |
+| `met.q` | The engine's `/metrics` page, in Prometheus text format |
 | `mon.q` | The desk's console: room, alerts, what is overdue, what-if caps and plans, live = batch |
 | `lat.q` | Time per payment; writes `lat.json`, which the paper reads |
 | `setup.sh`, `warp.yaml` | Fetch the KX tickerplant; start the stack, one process per tab |
@@ -56,15 +58,26 @@ cd ~/Code/intraday-liquidity && python3 mirror.py
 
 ```
 cd ~/Code/intraday-liquidity && ./setup.sh
-cd ~/Code/intraday-liquidity && q tick.q sym ./log -p 5030
-cd ~/Code/intraday-liquidity && q tick/r.q :5030 -p 5031
-cd ~/Code/intraday-liquidity && q rte.q :5030 -p 5032
+cd ~/Code/intraday-liquidity && q tick.q sym ./log -p 5060
+cd ~/Code/intraday-liquidity && q tick/r.q :5060 -p 5061
+cd ~/Code/intraday-liquidity && q rte.q :5060 -p 5062
 cd ~/Code/intraday-liquidity && q mon.q
-cd ~/Code/intraday-liquidity && q feed.q :5030 -day crash -speed 600
+cd ~/Code/intraday-liquidity && q feed.q :5060 -day crash -speed 600
 ```
 
 In `mon.q`: `room[]`, `alerts[]`, `due[]`, ``cap[`LYNX;4e7]``, ``plan[`FEDW;.7]``, `pays 10`, and `same[]`, which checks the live session against the same day run offline. Stop `rte.q` mid-day and start it again: it replays the log and carries on.
 
+### On a dashboard
+
+[tick-watch](https://github.com/rohanshiloh/tick-watch) scrapes the engine's `/metrics` every second and has a Grafana dashboard and three alerts for it. A slower day is easier to watch:
+
+```
+cd ~/Code/tick-watch && ./obs.sh docker
+cd ~/Code/intraday-liquidity && q feed.q :5060 -day crash -speed 120
+```
+
+Then open http://localhost:3000/d/intraday-liquidity.
+
 ## Status
 
-`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 76 tests on KDB-X 5.0, so q agrees with the mirror. The live stack has played the crash day end to end: 820 payments, and every balance, low point and alert equal to the offline run.
+`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 79 tests on KDB-X 5.0, so q agrees with the mirror. The live stack has played the crash day end to end: 820 payments, and every balance, low point and alert equal to the offline run. It was then stopped mid-day and restarted from the log, with the same result.

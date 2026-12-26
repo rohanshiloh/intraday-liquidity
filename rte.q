@@ -1,7 +1,7 @@
 / rte.q - the engine, live: subscribes to payments, keeps every balance and low point, publishes them as `liq and `alert.
 / On start it replays the tickerplant log first, without publishing, so a restart rebuilds the state where it stopped.
-/ usage: q rte.q :5030 -p 5032
-system"l desk.q";
+/ usage: q rte.q :5060 -p 5062
+system"l desk.q"; system"l met.q";                                              / the desk, and its /metrics page
 .dk.reset[]; .rt.run:`; .rt.n:0; .rt.pub:0b;
 .rt.h:hopen`$":",first .z.x;
 .rt.send:{[t;x] neg[.rt.h](".u.upd";t;x)};
