@@ -168,6 +168,10 @@ def buffers(L=SC):
         o[n] = dict(buf=b.tolist(), med=np.sort(pk, 0)[124].tolist(), today=pk[TD].tolist(), av=avail(s).tolist(), room=(avail(s) - b).tolist())
     return o
 
+def boot(a, R=1000):
+    """Draw 250 days from the 250, with replacement, R times; the buffer of each draw, per account."""
+    J = np.floor(D*u(59, R*D).reshape(R, D)).astype(int); return [np.array([var(a, -PK[j, k]) for j in J]) for k in range(NA)]
+
 # ======================= funding: which account gets the next million =======================
 FX = np.array([1, 1.4, 1.6, 1.85]); CO = np.array([20., 35, 60, 50]); LN = np.array([150., 200, 300, 250])   # assumptions
 X = FX[:, None]*PK.T                                                         # a year of peaks per account, in CAD
@@ -247,6 +251,7 @@ if __name__ == '__main__':
     R['stress'] = buffers(); R['pairs'] = [[list(k), v] for k, v in buffers(PAIRS).items()]; s = shuffle(); R['shuffle'] = dict(p50=float(np.sort(s)[499]), p95=float(np.sort(s)[949]), below=float((s < PK[TD, 0]).mean()))
     y = crash(); R['plan'] = {str(t): plan(y, 1, t) for t in (.5, .6, .7, .8, .9)}; R['bt'] = {str(c): bt(c, 125) for c in (.95, .99)}; R['conc'] = [conc(a) for a in range(NA)]
     R['ahead'] = ahead(9*H).tolist()
+    R['boot'] = {str(c): [[float(v) for v in (np.sort(b)[49], np.sort(b)[949], (b > avail(SRC)[k]).mean())] for k, b in enumerate(boot(c))] for c in (.99, .95)}
     A = alloc(3e8); U0 = alloc(1e9); w = X.mean(1); R['fund'] = dict(best=A.tolist(), cost=cost(A), free=U0.tolist(), freecost=cost(U0), mean=w.tolist(),
         even=cost(np.full(NA, 7.5e7)), prorata=(3e8*w/w.sum()).tolist(), pcost=cost(3e8*w/w.sum()), none=cost(np.zeros(NA)), hit=(X > U0[:, None]).mean(1).tolist(), hitb=(X > A[:, None]).mean(1).tolist())
     x = usage(crash()); R['crash'] = dict(call=CLIENT + HOUSE, before=float(PK[TD, 1]), after=float(x[0][TD, 1]), at=int(x[2][TD, 1]), avail=float(avail(SRC)[1]))

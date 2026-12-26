@@ -128,6 +128,10 @@ system"l var.q";
 
 .liq.PR:(`own`cpty;`own`cust;`own`mkt;`cpty`cust;`cpty`mkt;`cust`mkt;`own`cpty`cust`mkt);   / two at once, then all four
 
+/ how sure is the buffer? Draw 250 days from the 250, with replacement, R times, and take the quantile of each draw
+.liq.pks:{exec peak from .liq.U where acct=x} each .liq.AC;                    / a year of peaks per account
+.liq.boot:{[a;R] J:floor .liq.D*.liq.D cut .var.u[59;R*.liq.D]; {[a;J;x] {[a;x;j] .var.var[a;neg x j]}[a;x] each J}[a;J] each .liq.pks}
+
 / ======================= funding: which account gets the next million =======================
 / cash placed in an account costs CO bp a year; a peak above it is drawn on a line at LN bp. Rates and FX are assumptions
 .liq.FX:1 1.4 1.6 1.85; .liq.CO:20 35 60 50f; .liq.LN:150 200 300 250f;        / to CAD; cost of cash; cost of a line

@@ -2,7 +2,7 @@
 
 **[Running Balances and the Low Point of the Day, in q/KDB+](https://rohanshiloh.github.io/intraday-liquidity/)**
 
-Part V of **Day, Life, Order, Path & Cash in q/KDB+**: I. Day, [*Market Risk VaR*](https://rohanshiloh.github.io/var-agg/) · II. Life, [*Counterparty Risk and xVA*](https://rohanshiloh.github.io/xva-ccr/xVA.html) · III. Order, [*Pre-Trade Risk*](https://rohanshiloh.github.io/Pre-Trade-Risk/) · IV. Path, in preparation · V. Cash, this paper.
+Part V of **Day, Life, Order, Path & Cash in q/KDB+**: I. Day, [*Market Risk VaR*](https://rohanshiloh.github.io/var-agg/) · II. Life, [*Counterparty Risk and xVA*](https://rohanshiloh.github.io/xva-ccr/xVA.html) · III. Order, [*Pre-Trade Risk*](https://rohanshiloh.github.io/Pre-Trade-Risk/) · IV. Path, [*Path Risk*](https://rohanshiloh.github.io/path-sequence-risk/) · V. Cash, this paper.
 
 rohanshiloh@outlook.com
 
@@ -17,6 +17,8 @@ A bank can end the day square and still have run out of money at noon. Intraday 
 - how much cash each account should hold, given what cash and credit lines cost
 - the crash of Parts I to III, arriving as a margin call; a contingency plan timed against it
 - Part IV's question: how much of the peak is the order of payments
+- how sure the buffer is: a range from 1,000 resampled years
+- which limit was in force at a breach, as the log stood then and as it reads now
 - the second line: an out-of-sample test of the buffer, and who funds us
 
 All flows, balances, prices and limits are synthetic.
@@ -28,9 +30,10 @@ All flows, balances, prices and limits are synthetic.
 | `index.html` | The paper |
 | `liq.q` | The engine |
 | `desk.q` | What the desk is told: usage, bands, alerts, recovery. Run by the live engine and by the tests |
-| `dump.q` | 81 tests, PASS or FAIL |
+| `dump.q` | 87 tests, PASS or FAIL |
 | `dashboard.jpg` | The crash day on Grafana |
 | `mirror.py` | `liq.q` in NumPy, step for step: every number in the paper. Writes `res.json` |
+| `limits.q` | Which limit was in force: a log of changes with two times. Shared with Pre-Trade Risk |
 | `sym.q` | The tickerplant's schema: `pay`, `liq`, `alert` |
 | `feed.q` | Plays the quiet day or the crash day into the tickerplant, late messages included |
 | `rte.q` | The engine, live: balances, low points and alerts; replays the log on restart |
@@ -80,4 +83,4 @@ Then open http://localhost:3000/d/intraday-liquidity.
 
 ## Status
 
-`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 81 tests on KDB-X 5.0, so q agrees with the mirror. The live stack has played the crash day end to end: 820 payments, and every balance, low point and alert equal to the offline run. It was then stopped mid-day and restarted from the log, with the same result.
+`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 87 tests on KDB-X 5.0, so q agrees with the mirror. The live stack has played the crash day end to end: 820 payments, and every balance, low point and alert equal to the offline run. It was then stopped mid-day and restarted from the log, with the same result.

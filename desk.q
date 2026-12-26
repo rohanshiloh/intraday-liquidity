@@ -1,6 +1,6 @@
 / desk.q - what the desk is told, message by message. The live engine (rte.q) and the tests (dump.q) run this same code.
 / Three things are watched: usage of what the account can draw on, the half-hour bands, and the clock.
-system"l liq.q";
+system"l liq.q"; system"l limits.q";
 .dk.av:.liq.AC!.liq.avail .liq.SRC; .dk.tr:.7;                                 / available at the open; the trigger, as a share of it
 .dk.b5:.liq.ix[.liq.band .05;`b]; .dk.b1:.liq.ix[.liq.band .01;`b];            / the bands: accounts x half-hours
 .dk.A0:([] t:`time$(); acct:`symbol$(); kind:`symbol$(); bal:`float$(); lim:`float$());
@@ -27,3 +27,10 @@ system"l liq.q";
 .dk.due:{[] select from .liq.EX where te<=.dk.c,not ref in .liq.L`ref}          / expected by now, not seen
 .dk.seen:{[] `t`ref xasc .liq.L}                                               / today so far, in settlement order
 .dk.cap:{[a;c] .liq.queue[.dk.seen[];a;1b] each 0w,"f"$c}   / what a cap would have done to today so far
+/ the governance record for the crash day, made up like the rest. At 10:12, twelve minutes after the breach, someone raises
+/ FEDW's trigger to 80%, dates it 09:55, and no one approves it. The desk acknowledged the first alert and not the second
+.dk.LL:([] rec:(4#00:00:00.000),10:12:00.000; eff:(4#00:00:00.000),09:55:00.000; id:.liq.AC,`FEDW; lim:5#`trigger;
+  val:.7 .7 .7 .7 .8; who:(4#`treasury),`desk1; ok:(4#`alco),`; why:(4#`policy),`raised);
+.dk.AK:([] t:enlist 10:00:00.000; acct:enlist`FEDW; kind:enlist`trigger; who:enlist`desk1; seen:enlist 10:04:00.000; did:enlist`plan);
+.dk.asked:{[A] select id:acct,lim:`trigger,t,used:(neg bal)%.dk.av acct from A where kind=`trigger}   / alerts, as questions for the log
+.dk.open:{[A;K] select t,acct,kind from (A lj `t`acct`kind xkey K) where kind in `trigger`empty,null who}   / alerts no one answered
