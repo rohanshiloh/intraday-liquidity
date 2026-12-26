@@ -67,4 +67,4 @@ In `mon.q`: `room[]`, `alerts[]`, `due[]`, ``cap[`LYNX;4e7]``, ``plan[`FEDW;.7]`
 
 ## Status
 
-`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 76 tests on KDB-X 5.0, so q agrees with the mirror.
+`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 76 tests on KDB-X 5.0, so q agrees with the mirror. The live stack has played the crash day end to end: 820 payments, and every balance, low point and alert equal to the offline run.
