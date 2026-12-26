@@ -1,4 +1,4 @@
-# Intraday Liquidity
+# Intraday Liquidity on a Live Tickerplant
 
 **[Running Balances and the Low Point of the Day, in q/KDB+](https://rohanshiloh.github.io/intraday-liquidity/)**
 
@@ -27,8 +27,15 @@ All flows, balances, prices and limits are synthetic.
 |---|---|
 | `index.html` | The paper |
 | `liq.q` | The engine |
-| `dump.q` | 67 tests, PASS or FAIL |
+| `desk.q` | What the desk is told: usage, bands, alerts, recovery. Run by the live engine and by the tests |
+| `dump.q` | 76 tests, PASS or FAIL |
 | `mirror.py` | `liq.q` in NumPy, step for step: every number in the paper. Writes `res.json` |
+| `sym.q` | The tickerplant's schema: `pay`, `liq`, `alert` |
+| `feed.q` | Plays the quiet day or the crash day into the tickerplant, late messages included |
+| `rte.q` | The engine, live: balances, low points and alerts; replays the log on restart |
+| `mon.q` | The desk's console: room, alerts, what is overdue, what-if caps and plans, live = batch |
+| `lat.q` | Time per payment; writes `lat.json`, which the paper reads |
+| `setup.sh`, `warp.yaml` | Fetch the KX tickerplant; start the stack, one process per tab |
 
 ## Run
 
@@ -43,6 +50,21 @@ cd ~/Code/intraday-liquidity && python3 mirror.py
 - `q dump.q` needs kdb+ 4.0 or later, or KDB-X.
 - `mirror.py` needs only NumPy.
 
+## Live
+
+`setup.sh` fetches KX's `tick.q`, `u.q` and `r.q` (not redistributed here) and links `sym.q` as the schema. One process per tab, in this order, or `warp.yaml`:
+
+```
+cd ~/Code/intraday-liquidity && ./setup.sh
+cd ~/Code/intraday-liquidity && q tick.q sym ./log -p 5030
+cd ~/Code/intraday-liquidity && q tick/r.q :5030 -p 5031
+cd ~/Code/intraday-liquidity && q rte.q :5030 -p 5032
+cd ~/Code/intraday-liquidity && q mon.q
+cd ~/Code/intraday-liquidity && q feed.q :5030 -day crash -speed 600
+```
+
+In `mon.q`: `room[]`, `alerts[]`, `due[]`, ``cap[`LYNX;4e7]``, ``plan[`FEDW;.7]``, `pays 10`, and `same[]`, which checks the live session against the same day run offline. Stop `rte.q` mid-day and start it again: it replays the log and carries on.
+
 ## Status
 
-`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 67 tests on KDB-X 5.0, so q agrees with the mirror.
+`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 76 tests on KDB-X 5.0, so q agrees with the mirror.

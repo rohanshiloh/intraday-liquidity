@@ -217,6 +217,24 @@ def live():
         else: re += 1; low[a] = min(0, np.cumsum([y[2] for y in sorted(seen[a])]).min())
     return dict(peak=(-low).tolist(), naive=(-naive).tolist(), late=nl, recomputed=re, n=len(A['t']))
 
+# ======================= the desk: what it would be told, message by message =======================
+def day(mode):
+    """The day's messages in arrival order: 2% are ten minutes late."""
+    p = crash() if mode == 'crash' else P; p = take(p, (p['d'] == TD) & (p['ty'] != 6))
+    at = p['t'] + 600000*(u(53, len(p['t'])) < .02); i = np.argsort(at, kind='stable'); return take(p, i), at[i]
+def desk(mode, tr=.7):
+    p, _ = day(mode); av = avail(SRC); b5, b1 = band(.05), band(.01); bal = np.zeros(NA); lv = [0]*NA; k = c = 0; out = []
+    for i in range(len(p['t'])):
+        t, a = int(p['t'][i]), int(p['a'][i]); c = max(c, t)
+        while k < c//B:                                                      # a half-hour has closed: hold every balance against its band
+            for j in range(NA):
+                if bal[j] < b5[j, k]: s = bal[j] < b1[j, k]; out.append((B*(k + 1), AC[j], 'band1' if s else 'band5', bal[j], (b1 if s else b5)[j, k]))
+            k += 1
+        bal[a] += p['amt'][i]; x = -bal[a]/av[a]; l = 2 if x > 1 else 1 if x > tr else 0
+        if l > lv[a]: out.append((c, AC[a], ['', 'trigger', 'empty'][l], bal[a], -av[a]*(1 if l == 2 else tr))); lv[a] = l
+        elif l == 0 and lv[a]: out.append((c, AC[a], 'clear', bal[a], -av[a]*tr)); lv[a] = 0
+    return out, len(p['t'])
+
 if __name__ == '__main__':
     R = dict(n=len(P['t']), today=len(TP['t']), peak=PK[TD].tolist(), surplus=SP[TD].tolist(), at=AT[TD].tolist(), tools=tools())
     c = curve(); R['curve'] = dict(trough=np.maximum(0, -c.min(1)).tolist(), meanpeak=np.maximum(0, -G[TD-60:TD].min(2)).mean(0).tolist())
@@ -230,5 +248,6 @@ if __name__ == '__main__':
     A = alloc(3e8); U0 = alloc(1e9); w = X.mean(1); R['fund'] = dict(best=A.tolist(), cost=cost(A), free=U0.tolist(), freecost=cost(U0), mean=w.tolist(),
         even=cost(np.full(NA, 7.5e7)), prorata=(3e8*w/w.sum()).tolist(), pcost=cost(3e8*w/w.sum()), none=cost(np.zeros(NA)), hit=(X > U0[:, None]).mean(1).tolist(), hitb=(X > A[:, None]).mean(1).tolist())
     x = usage(crash()); R['crash'] = dict(call=CLIENT + HOUSE, before=float(PK[TD, 1]), after=float(x[0][TD, 1]), at=int(x[2][TD, 1]), avail=float(avail(SRC)[1]))
+    R['desk'] = {k: [[int(t), a, w, float(x), float(y)] for t, a, w, x, y in desk(k)[0]] for k in ('base', 'crash')}
     R['live'] = live(); json.dump(R, open('res.json', 'w'), indent=1)
     np.set_printoptions(suppress=True); print(json.dumps(R))

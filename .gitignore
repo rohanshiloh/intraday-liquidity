@@ -3,6 +3,10 @@ var.q
 res.json
 liq.log
 .DS_Store
+# the KX tickerplant, fetched by setup.sh, and its logs
+tick.q
+tick/
+log/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

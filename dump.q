@@ -1,5 +1,5 @@
-/ dump.q - the tests. Run: q dump.q   (var.q beside it). Expected values are mirror.py's, unless the test is an identity
-system"l liq.q";
+/ dump.q - the tests. Run: q dump.q   (var.q beside it; desk.q loads liq.q). Expected values are mirror.py's, unless the test is an identity
+system"l desk.q";
 .t.F:0; .t.N:0;
 .t.run:{[name;f;tol] r:@[{(1b;x[])};f;{(0b;x)}]; e:$[r 0;"f"$r 1;0w]; p:(e<=tol)&not null e;
   .t.F+:not p; .t.N+:1; -1 (60$name),$[p;"PASS  ";"FAIL  "],$[r 0;string e;"'",r 1];}
@@ -110,5 +110,18 @@ A:.liq.arr[]; .liq.reset[]; .liq.on each A;
 .t.run["replay: -11! rebuilds the state";{Z:.liq.state[]; f:.liq.wlog[`:liq.log;A]; .liq.reset[]; -11!f; $[Z~.liq.state[];0f;1f]};0];
 .t.run["recovery: replay 400, then go live";{Z:.liq.state[]; .liq.reset[]; -11!(400;`:liq.log); .liq.on each 400_A; $[Z~.liq.state[];0f;1f]};0];
 @[hdel;`:liq.log;::];
+
+/ ---- the desk: the code the live engine runs, on whole days
+DB:.dk.run`base; NB:count .dk.due[]; CB:.dk.cap[`LYNX;40000000]; DC:.dk.run`crash; AC:DC 2;
+.t.run["desk: the quiet day raises no alerts";{count DB 2};0];
+.t.run["desk: the quiet day's low points = the batch";{.t.v[neg DB[1] .liq.AC;TU`peak]};0];
+.t.run["desk: 8 expected payments never came";{abs 8-NB};0];
+.t.run["desk: a 40m cap, asked of the live state";{.t.v[CB`peak;80596297 51121838]};0];
+.t.run["desk: the crash raises 13 alerts, all on FEDW";{$[all `FEDW=AC`acct;abs 13-count AC;1f]};0];
+.t.run["desk: trigger, ten 1% bands, empty, clear, in order";{$[AC[`kind]~`trigger,(4#`band1),`empty,(6#`band1),`clear;0f;1f]};0];
+.t.run["desk: their times, as the mirror";{.t.v["j"$AC`t;36000000 37800000 39600000 41400000 43200000 44687312 45000000 46800000 48600000 50400000 52200000 54000000 54448902]};0];
+.t.run["desk: the trigger fires on the call, at 162,777,227";{.t.v[first AC`bal;-162777227]};0];
+.t.run["desk: stop at message 500, replay, carry on, same end";{D:.dk.day`crash; .dk.reset[]; .dk.on each 500#D; .dk.reset[]; .dk.on each 500#D; .dk.on each 500_D;
+  $[DC~(.liq.bal;.liq.low;.dk.A);0f;1f]};0];
 -1 $[.t.F;string[.t.F]," of ",string[.t.N]," FAILED";"all ",string[.t.N]," passed"];
 exit .t.F

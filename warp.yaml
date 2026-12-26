@@ -1,0 +1,42 @@
+---
+# Warp launch configuration: intraday liquidity, live, one process per tab.
+# Install: cp warp.yaml ~/.warp/launch_configurations/intraday-liquidity.yaml
+# Run:     Command Palette → "Launch Configuration" → intraday-liquidity
+# The printf sets the terminal title; the sleeps let each process start after the one it connects to.
+#   blue = feed → tickerplant   green = store   magenta = the engine   yellow = you
+name: intraday-liquidity
+windows:
+  - tabs:
+      - title: TP 5030
+        color: blue
+        layout:
+          cwd: ~/Code/intraday-liquidity
+          commands:
+            - exec: printf "\033]0;TP 5030\007"; q tick.q sym ./log -p 5030
+      - title: RDB 5031
+        color: green
+        layout:
+          cwd: ~/Code/intraday-liquidity
+          commands:
+            - exec: printf "\033]0;RDB 5031\007"; sleep 1 && q tick/r.q :5030 -p 5031
+      - title: RTE 5032
+        color: magenta
+        layout:
+          cwd: ~/Code/intraday-liquidity
+          commands:
+            - exec: printf "\033]0;RTE 5032\007"; sleep 1 && q rte.q :5030 -p 5032
+      - title: FEED
+        color: blue
+        layout:
+          cwd: ~/Code/intraday-liquidity
+          commands:
+            # -day base is the quiet day; -speed 600 plays a day in under two minutes
+            - exec: printf "\033]0;FEED\007"; sleep 6 && q feed.q :5030 -day crash -speed 600
+      - title: CTRL
+        color: yellow
+        layout:
+          cwd: ~/Code/intraday-liquidity
+          commands:
+            - exec: printf "\033]0;CTRL\007"; sleep 7 && q mon.q
+    active_tab_index: 4
+active_window_index: 0
