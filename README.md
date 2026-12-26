@@ -13,7 +13,7 @@ A bank can end the day square and still have run out of money at noon. Intraday 
 - forecast against actual, split exactly into timing, amount, missing and unexpected; what is still unsettled or overdue
 - early-warning bands by time of day, and how often they really fire
 - a payment queue that trades delay against peak usage, a gridlock routine, and the game that makes every bank wait
-- four stress scenarios, and a buffer sized by the VaR paper's own quantile
+- four stress scenarios, one at a time and in pairs, and a buffer sized by the VaR paper's own quantile
 - how much cash each account should hold, given what cash and credit lines cost
 - the crash of Parts I to III, arriving as a margin call; a contingency plan timed against it
 - Part IV's question: how much of the peak is the order of payments
@@ -28,7 +28,7 @@ All flows, balances, prices and limits are synthetic.
 | `index.html` | The paper |
 | `liq.q` | The engine |
 | `desk.q` | What the desk is told: usage, bands, alerts, recovery. Run by the live engine and by the tests |
-| `dump.q` | 79 tests, PASS or FAIL |
+| `dump.q` | 81 tests, PASS or FAIL |
 | `dashboard.jpg` | The crash day on Grafana |
 | `mirror.py` | `liq.q` in NumPy, step for step: every number in the paper. Writes `res.json` |
 | `sym.q` | The tickerplant's schema: `pay`, `liq`, `alert` |
@@ -80,4 +80,4 @@ Then open http://localhost:3000/d/intraday-liquidity.
 
 ## Status
 
-`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 79 tests on KDB-X 5.0, so q agrees with the mirror. The live stack has played the crash day end to end: 820 payments, and every balance, low point and alert equal to the offline run. It was then stopped mid-day and restarted from the log, with the same result.
+`mirror.py` runs, and every number in the paper comes from it. `q dump.q` passes all 81 tests on KDB-X 5.0, so q agrees with the mirror. The live stack has played the crash day end to end: 820 payments, and every balance, low point and alert equal to the offline run. It was then stopped mid-day and restarted from the log, with the same result.

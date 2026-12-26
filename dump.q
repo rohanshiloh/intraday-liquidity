@@ -76,6 +76,10 @@ S:.liq.SC!.liq.buf each .liq.SC;
 .t.run["room: a late ACME breaks both direct accounts";{.t.v[.liq.ix[S`cpty;`room];-11000298 -8587916 3528448 1245590]};1e-6];
 .t.run["stress: a delay never lowers a peak";{$[all raze {[n] ((0!.liq.use (.liq.stress n) 0)`peak)>=(0!.liq.U)`peak} each `own`cpty`cust;0f;1f]};0];
 
+PS:.liq.buf each .liq.PR;
+.t.run["pairs: seven combined buffers, as the mirror";{.t.v[raze .liq.ix[;`buf] each PS;raze (199626745 228207080 126992327 79175686;182907682 214118151 116081484 74083161;198323386 237374352 113858745 71547671;196021961 227867115 119638853 78536362;216322166 265979298 116471552 75754410;188096731 237182405 110159049 70488189;221970276 285860125 130995440 81599252)]};0];
+.t.run["pairs: GBPN survives cpty and cust, but not both";{g:{last .liq.ix[x;`room]} each (S`cpty;S`cust;PS 3); $[(g>0)~110b;abs 1536362+g 2;1f]};1e-6];
+
 / ---- Path: the order of payments
 H:.liq.shuf[1000;`LYNX];
 .t.run["shuffle: median and 95th percentile, as the mirror";{.t.v[(asc H) 499 949;39704654 58159587]};0];

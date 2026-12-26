@@ -153,15 +153,17 @@ def nash(g): return [n for i, n in enumerate(['morning', 'afternoon']) if g[i, i
 # ======================= stress, and the buffer =======================
 SC = ['base', 'own', 'cpty', 'cust', 'mkt']
 def stress(n):
+    n = (n,) if isinstance(n, str) else n                                    # one scenario, or several at once
     p = {c: P[c].copy() for c in P}; s = {c: SRC[c].copy() for c in SRC}; c = CL[p['a']]; i = p['amt'] > 0
-    if n == 'own': k = i & np.isin(p['ty'], [2, 3]); p['t'] = np.where(k, np.minimum(c, p['t'] + 2*H), p['t']); s['unc'] *= 0
-    if n == 'cpty': k = i & (p['cp'] == 0); p['t'] = np.where(k, c, p['t'])
-    if n == 'cust': k = i & (p['ty'] == 1); p['t'] = np.where(k, np.minimum(c, p['t'] + 3*H), p['t'])
-    if n == 'mkt': p['amt'] = p['amt']*np.where(p['ty'] == 5, 3, 1); s['hc'] = s['hc'] + .15*(s['coll'] > 0)
+    if 'own' in n: k = i & np.isin(p['ty'], [2, 3]); p['t'] = np.where(k, np.minimum(c, p['t'] + 2*H), p['t']); s['unc'] *= 0
+    if 'cpty' in n: k = i & (p['cp'] == 0); p['t'] = np.where(k, c, p['t'])
+    if 'cust' in n: k = i & (p['ty'] == 1); p['t'] = np.where(k, np.minimum(c, p['t'] + 3*H), p['t'])
+    if 'mkt' in n: p['amt'] = p['amt']*np.where(p['ty'] == 5, 3, 1); s['hc'] = s['hc'] + .15*(s['coll'] > 0)
     return funded(p), s
-def buffers():
+PAIRS = [('own', 'cpty'), ('own', 'cust'), ('own', 'mkt'), ('cpty', 'cust'), ('cpty', 'mkt'), ('cust', 'mkt'), ('own', 'cpty', 'cust', 'mkt')]
+def buffers(L=SC):
     o = {}
-    for n in SC:
+    for n in L:
         p, s = stress(n); pk = usage(p)[0]; b = np.array([var(.99, -pk[:, a]) for a in range(NA)])
         o[n] = dict(buf=b.tolist(), med=np.sort(pk, 0)[124].tolist(), today=pk[TD].tolist(), av=avail(s).tolist(), room=(avail(s) - b).tolist())
     return o
@@ -242,7 +244,7 @@ if __name__ == '__main__':
     R['band'] = dict(b11=band(.05)[:, 21].tolist(), fires5=fires(.05).tolist(), fires1=fires(.01).tolist(), today=(G[TD] < band(.05)).sum(1).tolist())
     R['queue'] = {f'{int(x/1e6)}': dict(bypass=queue(x, True), fifo=queue(x, False)) for x in (1e6, 1e7, 2e7, 3e7, 4e7, 5e7, 6e7, 8e7, 1e9)}
     a, n = gridlock(*GL); R['gridlock'] = dict(settled=a.tolist(), value=float(GL[3][a].sum()), net=n.tolist())
-    R['stress'] = buffers(); s = shuffle(); R['shuffle'] = dict(p50=float(np.sort(s)[499]), p95=float(np.sort(s)[949]), below=float((s < PK[TD, 0]).mean()))
+    R['stress'] = buffers(); R['pairs'] = [[list(k), v] for k, v in buffers(PAIRS).items()]; s = shuffle(); R['shuffle'] = dict(p50=float(np.sort(s)[499]), p95=float(np.sort(s)[949]), below=float((s < PK[TD, 0]).mean()))
     y = crash(); R['plan'] = {str(t): plan(y, 1, t) for t in (.5, .6, .7, .8, .9)}; R['bt'] = {str(c): bt(c, 125) for c in (.95, .99)}; R['conc'] = [conc(a) for a in range(NA)]
     R['ahead'] = ahead(9*H).tolist()
     A = alloc(3e8); U0 = alloc(1e9); w = X.mean(1); R['fund'] = dict(best=A.tolist(), cost=cost(A), free=U0.tolist(), freecost=cost(U0), mean=w.tolist(),

@@ -115,16 +115,18 @@ system"l var.q";
 / ======================= stress, and the buffer =======================
 .liq.SC:`base`own`cpty`cust`mkt;                                               / the four BCBS 248 scenarios, after the base
 .liq.hold:{[p;k;h] c:"t"$.liq.CL .liq.AC?p`acct; update t:?[k;c&t+h;t] from p}   / rows k arrive h ms later, or at the close
-.liq.stress:{[n] p:.liq.P; s:.liq.SRC; i:p[`amt]>0;
-  if[n=`own; p:.liq.hold[p;i&p[`typ] in `fin`repo;2*.liq.H]; s[`unc]:0f*s`unc];   / banks pay us late and pull their lines
-  if[n=`cpty; p:.liq.hold[p;i&p[`cp]=`ACME;24*.liq.H]];                        / the largest counterparty pays at the close
-  if[n=`cust; p:.liq.hold[p;i&p[`typ]=`corr;3*.liq.H]];                        / customer banks' receipts dry up
-  if[n=`mkt; p:update amt:amt*1+2*typ=`marg from p; s[`hc]:s[`hc]+.15*s[`coll]>0];   / margin triples, haircuts rise
+.liq.stress:{[n] n:(),n; p:.liq.P; s:.liq.SRC; i:p[`amt]>0;
+  if[`own in n; p:.liq.hold[p;i&p[`typ] in `fin`repo;2*.liq.H]; s[`unc]:0f*s`unc];   / banks pay us late and pull their lines
+  if[`cpty in n; p:.liq.hold[p;i&p[`cp]=`ACME;24*.liq.H]];                        / the largest counterparty pays at the close
+  if[`cust in n; p:.liq.hold[p;i&p[`typ]=`corr;3*.liq.H]];                        / customer banks' receipts dry up
+  if[`mkt in n; p:update amt:amt*1+2*typ=`marg from p; s[`hc]:s[`hc]+.15*s[`coll]>0];   / margin triples, haircuts rise
   (.liq.fund p;s)}
 / the buffer is the VaR paper's quantile, taken over days of peaks: the third worst of 250
 .liq.buf:{[n] x:.liq.stress n; u:.liq.use x 0; v:.liq.AC!.liq.avail x 1;
   r:0!select buf:.var.var[.99;neg peak],md:(asc peak) 124,today:last peak by acct from u;
   `acct xkey update room:av-buf from update av:v acct from r}
+
+.liq.PR:(`own`cpty;`own`cust;`own`mkt;`cpty`cust;`cpty`mkt;`cust`mkt;`own`cpty`cust`mkt);   / two at once, then all four
 
 / ======================= funding: which account gets the next million =======================
 / cash placed in an account costs CO bp a year; a peak above it is drawn on a line at LN bp. Rates and FX are assumptions
