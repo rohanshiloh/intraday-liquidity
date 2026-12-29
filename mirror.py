@@ -84,6 +84,15 @@ def tools():
         if len(x): c[CP[j]] = float(max(0, -np.cumsum(x).min()))
     r['cust'] = c; return r
 
+# ======================= who causes the peak =======================
+def who(p, a, g='ty', n=6):
+    """Net flow up to the low point, by type or counterparty: the parts add to the peak exactly."""
+    x = take(p, (p['a'] == a) & (p['ty'] != 6)); c = np.cumsum(x['amt']); k = c.argmin() + 1 if c.min() < 0 else 0
+    return np.bincount(x[g][:k], -x['amt'][:k], n)
+def worst(a, n):
+    """The same, averaged over the account's n worst days."""
+    d = np.argsort(-PK[:, a], kind='stable')[:n]; return np.mean([who(take(P, P['d'] == j), a) for j in d], 0)
+
 # ======================= forecast against actual =======================
 B = 1800000; NB = 48
 def grid(p):
@@ -117,6 +126,19 @@ def ahead(c):
     k = TP['t'] <= c; h = avail(SRC) + np.bincount(TP['a'][k], TP['amt'][k], NA); u = ~np.isin(EX['ref'], KA['ref'][KA['t'] <= c])
     a, x, t = EX['a'][u], EX['ea'][u], EX['te'][u]; f = lambda w: np.bincount(a, w, NA)
     return np.array([h, f(-x*(x < 0)), f(x*(x > 0)), f(np.abs(x)*(t <= c)), h - f(-x*(x < 0))])
+
+def onepass(A, u, tol, win):
+    """One pass over the actual payments in time order: the unused expected item nearest in time, within tol of the amount and win ms."""
+    o = []
+    for a, t, x in A:
+        j = np.where(u & (EX['a'] == a) & (tol*abs(x) >= np.abs(EX['ea'] - x)) & (win >= np.abs(EX['te'] - t)))[0]
+        if len(j): k = j[np.argsort(np.abs(EX['te'][j] - t), kind='stable')[0]]; u[k] = False; o.append(int(k))
+        else: o.append(-1)
+    return o
+def recon(tol=.1, win=300000):
+    """Match without references: exact amount first, then within tol and win. Returns the match per actual, and what is left expected."""
+    A = list(zip(KA['a'], KA['t'], KA['amt'])); u = np.ones(len(EX['ref']), bool); m = np.array(onepass(A, u, 0., 1 << 62)); first = int((m >= 0).sum())
+    i = np.where(m < 0)[0]; m[i] = onepass([A[k] for k in i], u, tol, win); return m, u, first
 
 # ======================= early warning: a band for every half-hour =======================
 def band(a): h = np.sort(G[:TD], 0); return h[m(1 - a, TD) - 1]             # nearest rank, day before day
@@ -252,6 +274,7 @@ if __name__ == '__main__':
     y = crash(); R['plan'] = {str(t): plan(y, 1, t) for t in (.5, .6, .7, .8, .9)}; R['bt'] = {str(c): bt(c, 125) for c in (.95, .99)}; R['conc'] = [conc(a) for a in range(NA)]
     R['ahead'] = ahead(9*H).tolist()
     R['boot'] = {str(c): [[float(v) for v in (np.sort(b)[49], np.sort(b)[949], (b > avail(SRC)[k]).mean())] for k, b in enumerate(boot(c))] for c in (.99, .95)}
+    R['who'] = [who(TP, a).tolist() for a in range(NA)]; R['worst'] = [worst(a, 10).tolist() for a in range(NA)]
     A = alloc(3e8); U0 = alloc(1e9); w = X.mean(1); R['fund'] = dict(best=A.tolist(), cost=cost(A), free=U0.tolist(), freecost=cost(U0), mean=w.tolist(),
         even=cost(np.full(NA, 7.5e7)), prorata=(3e8*w/w.sum()).tolist(), pcost=cost(3e8*w/w.sum()), none=cost(np.zeros(NA)), hit=(X > U0[:, None]).mean(1).tolist(), hitb=(X > A[:, None]).mean(1).tolist())
     x = usage(crash()); R['crash'] = dict(call=CLIENT + HOUSE, before=float(PK[TD, 1]), after=float(x[0][TD, 1]), at=int(x[2][TD, 1]), avail=float(avail(SRC)[1]))

@@ -55,6 +55,14 @@ system"l var.q";
   s:select sent:neg sum amt by acct from p where amt<0,typ<>`fund; select acct,eff:pk%sent from 0!u lj s}   / peak usage as a share of value sent
 .liq.exc:{[p] select from p where not null dl,t>dl}                            / timed obligations settled late
 
+/ ======================= who causes the peak =======================
+/ who: net flow up to the low point, by any column g. The parts add to the peak exactly, as part I's Euler allocation does
+.liq.who:{[p;a;g] x:select from p where acct=a,typ<>`fund; s:sums x`amt; k:$[0>min s;1+s?min s;0];
+  ?[k#x;();(enlist g)!enlist g;(enlist`part)!enlist(neg;(sum;`amt))]}
+/ worst: the same by type, averaged over the account's n worst days, because one day's split is one day's accident
+.liq.worst:{[a;n] w:n#`peak xdesc select d,peak from .liq.U where acct=a;
+  x:raze {[a;j] 0!.liq.who[select from .liq.P where d=j;a;`typ]}[a] each w`d; select part:(sum part)%n by typ from x}
+
 / ======================= forecast against actual =======================
 .liq.B:1800000; .liq.NB:48;                                                    / half-hour buckets
 .liq.fil:{[k;s] sums @[.liq.NB#0f;k;:;s]}                                      / net flow by bucket to a full day's balance
@@ -82,6 +90,16 @@ system"l var.q";
   o:select due:neg sum ea*ea<0,owed:sum ea*ea>0,overdue:sum abs ea*te<=c by acct from u;
   r:([] acct:.liq.AC; head:(.liq.avail .liq.SRC)+0^.liq.ix[b;`bal]),'0^o ([] acct:.liq.AC);
   `acct xkey update worst:head-due from r}
+
+/ ======================= matching when references break =======================
+/ one: match one payment to the unused expected item nearest in time, within tol of its amount and win ms. State: unused, matches
+.liq.one:{[tol;win;s;r] u:s 0; E:.liq.EX; dt:abs ("j"$E`te)-"j"$r`t;
+  j:where u&(E[`acct]=r`acct)&((tol*abs r`amt)>=abs E[`ea]-r`amt)&win>=dt;
+  $[count j;[k:j first iasc dt j;(@[u;k;:;0b];(s 1),k)];(u;(s 1),0N)]}
+/ recon: exact amounts first, then the rest within tol and win. Each expected item is used once
+.liq.recon:{[tol;win] A:.liq.KA; s:.liq.one[0f;0W]/[((count .liq.EX)#1b;`long$());A]; m:s 1; i:where null m;
+  z:.liq.one[tol;win]/[(s 0;`long$());A i]; m[i]:z 1; `exact`match`open!(count[m]-count i;m;where z 0)}
+.liq.right:{[r] m:r`match; b:not null m; (sum b&(.liq.EX[`ref] m)=.liq.KA`ref;sum b)}   / how many are right, of how many made
 
 / ======================= early warning: a band for every half-hour =======================
 .liq.bd:{[a;g] (asc each flip g)[;-1+.var.m[1-a;count g]]}                     / the a-quantile of each bucket over the days

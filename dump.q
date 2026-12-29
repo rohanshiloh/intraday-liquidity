@@ -34,6 +34,10 @@ M:.liq.month .liq.U; DY:.liq.day .liq.TP;
 
 .t.run["efficiency: the year's peaks over the year's payments";{.t.v[.liq.ix[`acct xkey .liq.eff .liq.P;`eff];0.30960345 0.31561659 0.37306446 0.37849831]};1e-8];
 
+.t.run["who: the parts add to the peak, by type and by counterparty";{max abs raze {[g] (TU`peak)-{[g;a] exec sum part from .liq.who[.liq.TP;a;g]}[g] each .liq.AC} each `typ`cp};0];
+.t.run["who: LYNX today, by type, as the mirror";{.t.v[(.liq.who[.liq.TP;`LYNX;`typ] ([] typ:`cust`corr`fin`repo`cls`marg))`part;49350474 17114833 18919205 -2670096 -13349134 11231015]};0];
+.t.run["who: FEDW's ten worst days, by type, as the mirror";{.t.v[(.liq.worst[`FEDW;10] ([] typ:`cust`corr`fin`repo`cls`marg))`part;67624413.5 34849418 41859846 21657598.4 5756091.5 15012588.6]};1e-6];
+
 / ---- forecast against actual
 .t.run["curve: the average day's low point";{.t.v[0|neg min each .liq.ix[.liq.curve 60;`g];54368244 81314896.45 48098174.233333334 30669620.9]};1e-6];
 .t.run["curve: the average of the low points";{.t.v[.liq.ix[.liq.mpk 60;`mp];70448274.9 100869248.6 53494425.61666667 33942125.85]};1e-6];
@@ -45,6 +49,11 @@ M:.liq.month .liq.U; DY:.liq.day .liq.TP;
 
 .t.run["ahead: 09:00, headroom if all is paid and none received";{.t.v[.liq.ix[.liq.ahead 09:00:00.000;`worst];99163154 78740237 77662850 45148884]};1e-6];
 .t.run["ahead: 09:00, overdue";{.t.v[.liq.ix[.liq.ahead 09:00:00.000;`overdue];0 926981 2367924 2042287]};0];
+
+RC:.liq.recon[.1;300000];
+.t.run["recon: 246 exact, 273 in all, every one right";{.t.v[RC[`exact],.liq.right RC;246 273 273]};0];
+.t.run["recon: what is left is 6 unexpected and 8 missing";{.t.v[(sum null RC`match;count RC`open;sum 2000000<=.liq.EX[`ref] RC`open);6 8 8]};0];
+.t.run["recon: a looser rule makes a match that is wrong";{r:.liq.right .liq.recon[.25;7200000]; .t.v[r;273 274]};0];
 
 / ---- early warning
 .t.run["band: 5% at 11:00, as the mirror";{.t.v[.liq.ix[.liq.band .05;`b][;21];-98420730 -121669351 -62084899 -37987322]};0];
