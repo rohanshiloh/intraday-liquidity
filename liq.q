@@ -133,7 +133,8 @@ system"l var.q";
 / ======================= stress, and the buffer =======================
 .liq.SC:`base`own`cpty`cust`mkt;                                               / the four BCBS 248 scenarios, after the base
 .liq.hold:{[p;k;h] c:"t"$.liq.CL .liq.AC?p`acct; update t:?[k;c&t+h;t] from p}   / rows k arrive h ms later, or at the close
-.liq.stress:{[n] n:(),n; p:.liq.P; s:.liq.SRC; i:p[`amt]>0;
+.liq.stress:{[n] .liq.sq[.liq.P;.liq.SRC;n]}                                    / one scenario, or several at once
+.liq.sq:{[p;s;n] n:(),n; i:p[`amt]>0;                                          / the same, for any stream p and sources s
   if[`own in n; p:.liq.hold[p;i&p[`typ] in `fin`repo;2*.liq.H]; s[`unc]:0f*s`unc];   / banks pay us late and pull their lines
   if[`cpty in n; p:.liq.hold[p;i&p[`cp]=`ACME;24*.liq.H]];                        / the largest counterparty pays at the close
   if[`cust in n; p:.liq.hold[p;i&p[`typ]=`corr;3*.liq.H]];                        / customer banks' receipts dry up
@@ -185,15 +186,44 @@ system"l var.q";
   `acct xkey update lr:.bt.kupiec[1-a]'[hits;days] from r}
 .liq.conc:{[p;a] r:select recd:sum amt by cp from p where acct=a,amt>0,typ<>`fund; `share xdesc update share:recd%sum recd from r}   / who funds us
 
+/ ======================= new business: a client asks for an account =======================
+/ new: a year of a correspondent bank's payments, 20 a day on LYNX and on FEDW, half out and half in, paying early and paid late
+.liq.new:{[] n:20; M:.liq.D*2*n; i:til M; U:M cut .var.u[61;2*M]; a:(i div n) mod 2; o:0=i mod 2;
+  v:?[o;U 0;1-U 0]; w:.5*v+v*v; w:?[o;w;1-w];
+  ([] d:i div 2*n; t:"t"$.liq.OP[a]+floor w*.liq.CL[a]-.liq.OP a; acct:.liq.AC a; cp:M#`NOVA; typ:M#`corr;
+    amt:?[o;-1f;1f]*floor .5+.liq.MED[a]*exp .var.z[67;M]; dl:M#0Nt; ref:4000000+i)}
+.liq.N1:.liq.new[];
+/ room: what the account can draw on, less its buffer, for any stream and sources
+.liq.room:{[a;x] u:.liq.use x 0; (.liq.avail x 1)-{[a;u;c] .var.var[a;neg exec peak from u where acct=c]}[a;u] each .liq.AC}
+/ wait: one day of the client on one account, its payments held whenever its own balance with us would pass -cap
+.liq.wait:{[cap;x] t:"j"$x`t; s:.liq.qs[cap;1b;x`amt;(count x)#0b;t]/[(0f;0f;`long$();t);til count x];
+  r:s 3; r[s 2]:.liq.CL .liq.AC?first x`acct; update t:"t"$r from x}
+.liq.capped:{[cap;p] n:p[`cp]=`NOVA; x:p where n; .liq.fund (p where not n),raze .liq.wait[cap] each x value group select d,acct from x}
+.liq.try:{[cap;n] x:.liq.sq[.liq.P,.liq.N1;.liq.SRC;n]; .liq.room[.99;(.liq.capped[cap;x 0];x 1)]}   / the room in scenario n, with the client capped
+
+/ ======================= which assumption moves the room most =======================
+/ as: the room on an ordinary year with one assumption k set to v, and everything else as the paper has it
+.liq.as:{[k;v] p:.liq.P; s:.liq.SRC; l:.99; o:p[`typ] in `cust`corr`fin`repo;
+  if[k=`lvl; l:v]; if[k=`days; p:select from p where d>=.liq.D-v];             / the quantile; the days of history behind it
+  if[k=`hc; s[`hc]:0|(s[`hc]+v)*s[`coll]>0]; if[k=`unc; s[`unc]:v*s`unc];      / points on the haircut; share of uncommitted lines
+  if[k=`size; p:update amt:amt*?[o;v;1f] from p];                              / every general payment larger or smaller
+  if[k=`late; p:.liq.hold[p;o&p[`amt]>0;"j"$v*.liq.H]];                        / every general receipt v hours later
+  .liq.room[l;(.liq.fund p;s)]}
+.liq.AR:([] k:`lvl`days`hc`unc`size`late; lo:.975 125 -1 0 .9 -1; hi:.995 250 .1 1 1.1 1);   / the range each one is tried over
+.liq.rank:{[] r:{[k;v;w] 100*abs[.liq.as[k;w]-.liq.as[k;v]]%.liq.avail .liq.SRC}'[.liq.AR`k;.liq.AR`lo;.liq.AR`hi];
+  `swing xdesc update swing:avg each r from ([] k:.liq.AR`k),'flip .liq.AC!flip r}   / how far the room moves, % of what is available
+
 / ======================= live: one message at a time, some of them late =======================
 .liq.reset:{[] `.liq.bal set .liq.AC!4#0f; `.liq.low set .liq.AC!4#0f; `.liq.nv set .liq.AC!4#0f;
-  `.liq.lt set .liq.AC!4#-0Wt; `.liq.re set 0; `.liq.L set 0#.liq.P;}
+  `.liq.lt set .liq.AC!4#-0Wt; `.liq.re set 0; `.liq.L set 0#.liq.P; {x set .liq.AC!4#enlist 6#0f} each `.liq.net`.liq.part;}
+.liq.KT:`cust`corr`fin`repo`cls`marg;                                          / the businesses: net so far, and what each had taken at the low
+.liq.cut:{[y] s:sums y`amt; k:$[0>min s;1+s?min s;0]; neg @[6#0f;.liq.KT?k#y`typ;+;k#y`amt]}   / the split at the low point, from a sorted day
 / on: a balance is a sum, so order doesn't matter; its low point does. In time order it is O(1); a late message sorts again
-.liq.on:{[r] a:r`acct; `.liq.L upsert r; @[`.liq.bal;a;+;r`amt]; b:.liq.bal a; @[`.liq.nv;a;&;b];
+.liq.on:{[r] a:r`acct; `.liq.L upsert r; @[`.liq.bal;a;+;r`amt]; b:.liq.bal a; @[`.liq.nv;a;&;b]; .[`.liq.net;(a;.liq.KT?r`typ);+;r`amt];
   $[r[`t]>.liq.lt a;
-    [@[`.liq.low;a;&;b]; @[`.liq.lt;a;:;r`t]];
-    [`.liq.re set 1+.liq.re; y:`t`ref xasc select t,ref,amt from .liq.L where acct=a; @[`.liq.low;a;:;0&min sums y`amt]]];}
+    [if[b<.liq.low a; @[`.liq.part;a;:;neg .liq.net a]]; @[`.liq.low;a;&;b]; @[`.liq.lt;a;:;r`t]];
+    [`.liq.re set 1+.liq.re; y:`t`ref xasc select t,ref,typ,amt from .liq.L where acct=a; @[`.liq.low;a;:;0&min sums y`amt]; @[`.liq.part;a;:;.liq.cut y]]];}
 .liq.arr:{[] k:select from .liq.TP where typ<>`fund; k iasc ("j"$k`t)+600000*.02>.var.u[53;count k]}   / 2% arrive ten minutes late
 upd:{[tb;x] if[tb=`pay; .liq.on each x];}                                      / the tickerplant's handler; -11! calls it too
 .liq.wlog:{[f;x] f set (); h:hopen f; {[h;r] h enlist(`upd;`pay;enlist r)}[h] each x; hclose h; f}
-.liq.state:{[] (.liq.bal;.liq.low;.liq.lt;.liq.L)}                             / everything a replay must rebuild
+.liq.state:{[] (.liq.bal;.liq.low;.liq.lt;.liq.net;.liq.part;.liq.L)}                             / everything a replay must rebuild

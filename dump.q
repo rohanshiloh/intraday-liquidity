@@ -119,11 +119,19 @@ BT:.liq.bt[.95;125];
 .t.run["backtest: Kupiec, as the mirror";{.t.v[.liq.ix[BT;`lr];0.010662012590280767 0.47567834752768334 1.1277576250368284 0.010662012590280767]};1e-9];
 .t.run["concentration: ACME is the largest payer everywhere";{$[all `ACME={first exec cp from .liq.conc[.liq.P;x]} each .liq.AC;0f;1f]};0];
 
+/ ---- the second line: a new client, and the assumptions
+.t.run["client: LYNX and FEDW buffers if it stood alone";{.t.v[{[u;c] .var.var[.99;neg exec peak from u where acct=c]}[.liq.use .liq.fund .liq.N1] each `LYNX`FEDW;45670296 56191085]};0];
+.t.run["client: room in five scenarios, uncapped, as the mirror";{.t.v[raze .liq.try[0w] each .liq.SC;3521222 5174710 12063690 8873605 -3767943 -22425559 -33858745 -19547671 -19796995 -25416698 3528448 1245590 -6030620 -12618693 9840951 6511811 -38463364 -45813936 12063690 8873605]};1e-3];
+.t.run["client: with a 5m cap, as the mirror";{.t.v[raze .liq.try[5e6] each .liq.SC;11173560 26058882 12063690 8873605 3459542 -3163426 -33858745 -19547671 -12585072 -9912772 3528448 1245590 7794512 5389240 9840951 6511811 -24648338 -27456838 12063690 8873605]};1e-3];
+.t.run["client: at 5m, whatever passed before still passes";{b:0<raze {.liq.room[.99;.liq.stress x]} each .liq.SC; "f"$sum b&0>=raze .liq.try[5e6] each .liq.SC};0];
+.t.run["assume: six assumptions, low and high, as the mirror";{.t.v[raze {.liq.as[x`k;x`lo],.liq.as[x`k;x`hi]} each .liq.AR;37358628 41838427 27112657 16462182 14159649 6046600 1878948 7839534 28908707 30607553 21545212 8920626 14396217 19475965 12063690 8873605 20396217 23475965 12063690 8873605 2396217 9475965 12063690 8873605 14396217 -524035 -27936310 -16126395 14396217 19475965 12063690 8873605 30374035.1 36523325.3 20072482.5 14317116.5 -1578949.4 2428604.7 4054897.5 2156877.9 44383014 43814576 21148413 13835308 -2075840 8717859 4950491 6266833]};1e-3];
+
 / ---- live
 A:.liq.arr[]; .liq.reset[]; .liq.on each A;
 .t.run["live: 818 messages, 17 of them late, 16 re-sorted";{abs[818-count A]+abs 16-.liq.re};0];
 .t.run["live: low points = the batch";{.t.v[neg .liq.low .liq.AC;TU`peak]};0];
 .t.run["live: balances = the day's net";{.t.v[.liq.bal .liq.AC;.liq.ix[select s:sum amt by acct from .liq.TP where typ<>`fund;`s]]};0];
+.t.run["live: who caused each low point = the batch";{.t.v[raze .liq.part .liq.AC;raze {0f^(.liq.who[.liq.TP;x;`typ] ([] typ:.liq.KT))`part} each .liq.AC]};0];
 .t.run["replay: -11! rebuilds the state";{Z:.liq.state[]; f:.liq.wlog[`:liq.log;A]; .liq.reset[]; -11!f; $[Z~.liq.state[];0f;1f]};0];
 .t.run["recovery: replay 400, then go live";{Z:.liq.state[]; .liq.reset[]; -11!(400;`:liq.log); .liq.on each 400_A; $[Z~.liq.state[];0f;1f]};0];
 @[hdel;`:liq.log;::];
@@ -152,6 +160,7 @@ LB:.lm.both[.dk.LL;.dk.asked AC];
 PG:"\n" vs .mt.page[];
 .t.run["metrics: FEDW's balance goes out in full, not as 7 digits";{$[any PG~\:"liq_balance{acct=\"FEDW\",ccy=\"USD\"} -54329678";0f;1f]};0];
 .t.run["metrics: the counters agree with the desk";{$[all (("liq_alerts_total{acct=\"FEDW\",kind=\"band1\"} 10";"liq_payments_total 820";"liq_overdue 8")) in PG;0f;1f]};0];
+.t.run["metrics: the crash low point, by business, adds up";{x:PG where PG like "liq_low_part{acct=\"FEDW\"*"; abs[6-count x]+abs 222414148-sum "J"$last each " " vs' x};0];
 .t.run["metrics: every line is a comment or a name and a number";{x:-1_PG; sum not (x like "# *")|not null "F"$last each " " vs' x};0];
 -1 $[.t.F;string[.t.F]," of ",string[.t.N]," FAILED";"all ",string[.t.N]," passed"];
 exit .t.F

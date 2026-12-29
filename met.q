@@ -3,6 +3,7 @@
 .mt.cc:("CAD";"USD";"EUR";"GBP"); .mt.kd:`trigger`empty`clear`band5`band1;
 .mt.la:{"{acct=\"",x,"\",ccy=\"",y,"\"}"}'[string .liq.AC;.mt.cc];             / one label string per account
 .mt.pr:.liq.AC cross .mt.kd; .mt.lk:{"{acct=\"",string[x 0],"\",kind=\"",string[x 1],"\"}"} each .mt.pr;   / account x kind
+.mt.pt:{"{acct=\"",string[x 0],"\",type=\"",string[x 1],"\"}"} each .liq.AC cross .liq.KT;            / account x business
 .mt.g:{[n;t;h;l;v] ("# HELP ",n," ",h;"# TYPE ",n," ",t),n,/:l,'" ",/:v}      / a metric: name, type, help, labels, values
 .mt.a:{[n;t;h;v] .mt.g[n;t;h;.mt.la;string "j"$v]}                             / one value per account
 .mt.one:{[n;t;h;v] .mt.g[n;t;h;enlist"";enlist string "j"$v]}
@@ -10,6 +11,7 @@
   "\n" sv raze[(
     .mt.a["liq_balance";"gauge";"running balance since the start of the day";b];
     .mt.a["liq_low";"gauge";"lowest balance so far today";.liq.low .liq.AC];
+    .mt.g["liq_low_part";"gauge";"who caused the low point: net paid out by each business up to it";.mt.pt;string "j"$raze .liq.part .liq.AC];
     .mt.a["liq_available";"gauge";"what the account could draw on at the open";a];
     .mt.g["liq_used_ratio";"gauge";"share of the available liquidity in use";.mt.la;.Q.f[4] each (0|neg b)%a];
     .mt.a["liq_level";"gauge";"0 ok, 1 past the trigger, 2 past everything available";.dk.lv .liq.AC];

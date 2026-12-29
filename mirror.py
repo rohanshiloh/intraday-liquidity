@@ -174,9 +174,9 @@ def nash(g): return [n for i, n in enumerate(['morning', 'afternoon']) if g[i, i
 
 # ======================= stress, and the buffer =======================
 SC = ['base', 'own', 'cpty', 'cust', 'mkt']
-def stress(n):
+def stress(n, P0=None):
     n = (n,) if isinstance(n, str) else n                                    # one scenario, or several at once
-    p = {c: P[c].copy() for c in P}; s = {c: SRC[c].copy() for c in SRC}; c = CL[p['a']]; i = p['amt'] > 0
+    P1 = P if P0 is None else P0; p = {c: P1[c].copy() for c in P1}; s = {c: SRC[c].copy() for c in SRC}; c = CL[p['a']]; i = p['amt'] > 0
     if 'own' in n: k = i & np.isin(p['ty'], [2, 3]); p['t'] = np.where(k, np.minimum(c, p['t'] + 2*H), p['t']); s['unc'] *= 0
     if 'cpty' in n: k = i & (p['cp'] == 0); p['t'] = np.where(k, c, p['t'])
     if 'cust' in n: k = i & (p['ty'] == 1); p['t'] = np.where(k, np.minimum(c, p['t'] + 3*H), p['t'])
@@ -189,6 +189,10 @@ def buffers(L=SC):
         p, s = stress(n); pk = usage(p)[0]; b = np.array([var(.99, -pk[:, a]) for a in range(NA)])
         o[n] = dict(buf=b.tolist(), med=np.sort(pk, 0)[124].tolist(), today=pk[TD].tolist(), av=avail(s).tolist(), room=(avail(s) - b).tolist())
     return o
+
+def room(p, s, a=.99, n=D):
+    """What is left over the buffer, per account, for any stream and sources; the buffer is fitted on the last n days."""
+    k = usage(p)[0][D - n:]; return avail(s) - np.array([var(a, -k[:, j]) for j in range(NA)])
 
 def boot(a, R=1000):
     """Draw 250 days from the 250, with replacement, R times; the buffer of each draw, per account."""
@@ -218,6 +222,8 @@ def crash(paid=10*H, back=15*H):
              amt=np.array([-(CLIENT + HOUSE), CLIENT], float), dl=np.array([paid, -1]), ref=np.array([3*10**6, 3*10**6 + 1]))
     return funded(cat(P, e))
 
+def crash_today(): p = crash(); return take(p, p['d'] == TD)
+
 AN = dict(amt=np.array([1.5e7, 2.5e7]), lag=np.array([60, 120]))               # spare collateral; an FX swap. minutes to arrive
 def plan(p, a, tr, ac=AN):
     x = take(p, (p['d'] == TD) & (p['a'] == a) & (p['ty'] != 6)); b = np.cumsum(x['amt']); l = avail(SRC)[a]; k = np.where(b < -tr*l)[0]
@@ -233,6 +239,38 @@ def bt(a, n):
     return b.tolist(), o.tolist(), [kupiec(1 - a, int(x), D - n) for x in o]
 def conc(a):
     k = (P['a'] == a) & (P['amt'] > 0) & (P['ty'] != 6); w = np.bincount(P['cp'][k], P['amt'][k], 15); return (w/w.sum()).tolist()
+
+# ======================= new business: a client asks for an account =======================
+def client(n=20):
+    """A year of a correspondent bank's payments: n a day on LYNX and on FEDW, half out and half in, paying early and paid late."""
+    M = D*2*n; i = np.arange(M); U = u(61, 2*M).reshape(2, M); a = (i//n) % 2; out = i % 2 == 0
+    v = np.where(out, U[0], 1 - U[0]); w = .5*(v + v*v); w = np.where(out, w, 1 - w)
+    return dict(d=i//(2*n), t=OP[a] + np.floor(w*(CL[a] - OP[a])).astype(int), a=a, cp=np.full(M, 15), ty=np.full(M, 1),
+                amt=np.where(out, -1, 1)*rnd(MED[a]*np.exp(z(67, M))), dl=np.full(M, -1), ref=4*10**6 + i)
+NEW = client()
+def capped(cap, p):
+    """The client's payments wait in a queue of its own whenever its balance with us would pass -cap."""
+    p = {c: p[c].copy() for c in p}; i = np.where(p['cp'] == 15)[0]; g = p['d'][i]*NA + p['a'][i]
+    for k in np.unique(g): j = i[g == k]; p['t'][j] = queue(cap, True, take(p, j), k % NA, True)[1]
+    return funded(p)
+def trial(cap, n): p, s = stress(n, cat(P, NEW)); return room(capped(cap, p), s)
+def waits(cap):
+    """The client's cost of the cap: value-weighted minutes its payments wait, in the base."""
+    p = funded(cat(P, NEW)); q = capped(cap, p); f = lambda x: take(x, x['cp'] == 15); a, b = f(p), f(q)
+    a, b = [take(x, np.argsort(x['ref'])) for x in (a, b)]; o = a['amt'] < 0
+    return [float((-a['amt']*(b['t'] - a['t']))[o & (a['a'] == j)].sum()/-a['amt'][o & (a['a'] == j)].sum()/60000) for j in (0, 1)]
+
+# ======================= which assumption moves the room most =======================
+AR = [('lvl', .975, .995), ('days', 125, 250), ('hc', -1, .1), ('unc', 0, 1), ('size', .9, 1.1), ('late', -1, 1)]
+def assume(k, v):
+    p = {c: P[c].copy() for c in P}; s = {c: SRC[c].copy() for c in SRC}; o = p['ty'] < 4; l = .99; n = D
+    if k == 'lvl': l = v
+    if k == 'days': n = v
+    if k == 'hc': s['hc'] = np.maximum(0, (s['hc'] + v)*(s['coll'] > 0))
+    if k == 'unc': s['unc'] = s['unc']*v
+    if k == 'size': p['amt'] = p['amt']*np.where(o, v, 1.)
+    if k == 'late': p['t'] = np.where(o & (p['amt'] > 0), np.minimum(CL[p['a']], p['t'] + v*H), p['t'])
+    return room(funded(p), s, l, n)
 
 # ======================= live: one message at a time, some of them late =======================
 def arrivals():
@@ -275,6 +313,9 @@ if __name__ == '__main__':
     R['ahead'] = ahead(9*H).tolist()
     R['boot'] = {str(c): [[float(v) for v in (np.sort(b)[49], np.sort(b)[949], (b > avail(SRC)[k]).mean())] for k, b in enumerate(boot(c))] for c in (.99, .95)}
     R['who'] = [who(TP, a).tolist() for a in range(NA)]; R['worst'] = [worst(a, 10).tolist() for a in range(NA)]
+    R['client'] = dict(before=[room(*stress(n)).tolist() for n in SC], alone=[var(.99, -x) for x in usage(funded(NEW))[0].T[:2]],
+        caps={str(int(c/1e6)): dict(room=[trial(c, n).tolist() for n in SC], wait=waits(c)) for c in (5e6, 1e7, 2e7, 1e12)})
+    R['assume'] = {k: [assume(k, lo).tolist(), assume(k, hi).tolist()] for k, lo, hi in AR}; R['whocrash'] = who(crash_today(), 1).tolist()
     A = alloc(3e8); U0 = alloc(1e9); w = X.mean(1); R['fund'] = dict(best=A.tolist(), cost=cost(A), free=U0.tolist(), freecost=cost(U0), mean=w.tolist(),
         even=cost(np.full(NA, 7.5e7)), prorata=(3e8*w/w.sum()).tolist(), pcost=cost(3e8*w/w.sum()), none=cost(np.zeros(NA)), hit=(X > U0[:, None]).mean(1).tolist(), hitb=(X > A[:, None]).mean(1).tolist())
     x = usage(crash()); R['crash'] = dict(call=CLIENT + HOUSE, before=float(PK[TD, 1]), after=float(x[0][TD, 1]), at=int(x[2][TD, 1]), avail=float(avail(SRC)[1]))
